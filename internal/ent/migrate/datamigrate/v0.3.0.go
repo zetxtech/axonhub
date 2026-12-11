@@ -13,6 +13,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/user"
 	"github.com/looplj/axonhub/internal/ent/userrole"
 	"github.com/looplj/axonhub/internal/log"
+	"github.com/looplj/axonhub/internal/pkg/xcache"
 	"github.com/looplj/axonhub/internal/server/biz"
 )
 
@@ -108,7 +109,11 @@ func (v *V0_3_0) createDefaultProject(ctx context.Context) (*ent.Project, *ent.U
 
 	// Use the ProjectService to create the default project
 	// This will automatically create the three default roles (admin, developer, viewer)
-	projectService := biz.NewProjectService(biz.ProjectServiceParams{})
+	projectService := biz.NewProjectService(biz.ProjectServiceParams{
+		CacheConfig: xcache.Config{Mode: xcache.ModeMemory},
+		Ent:         client,
+		UserCache:   biz.NewUserCache(xcache.Config{Mode: xcache.ModeMemory}),
+	})
 	input := ent.CreateProjectInput{
 		Name:        "Default",
 		Description: lo.ToPtr("Default project"),

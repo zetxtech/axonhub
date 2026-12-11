@@ -823,6 +823,7 @@ const MODEL_SETTINGS_QUERY = `
       autoReasoningEffort
       modelBlacklistRegex
       hideUnroutableModelsInList
+      filterUnsupportedInputModality
       developerSettings {
         developer
         associations {
@@ -973,6 +974,7 @@ export interface ModelSettings {
   autoReasoningEffort: boolean;
   modelBlacklistRegex: string;
   hideUnroutableModelsInList: boolean;
+  filterUnsupportedInputModality: boolean | null;
   developerSettings: DeveloperModelSettings[];
 }
 
@@ -983,6 +985,7 @@ export interface UpdateModelSettingsInput {
   autoReasoningEffort?: boolean;
   modelBlacklistRegex?: string;
   hideUnroutableModelsInList?: boolean;
+  filterUnsupportedInputModality?: boolean | null;
   developerSettings?: DeveloperModelSettings[];
 }
 

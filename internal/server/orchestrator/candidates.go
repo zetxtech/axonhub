@@ -93,6 +93,10 @@ type DefaultSelector struct {
 	ModelService   *biz.ModelService // Optional: for AxonHub Model resolution
 	SystemService  *biz.SystemService
 
+	// ModalityCapabilities resolves known model input modalities from catalog
+	// metadata. Optional: when nil, modality-aware routing is disabled.
+	ModalityCapabilities ModelInputModalitySource
+
 	// Association resolution cache
 	cacheMu          sync.RWMutex
 	associationCache map[string]*associationCacheEntry
@@ -114,7 +118,12 @@ func (s *DefaultSelector) Select(ctx context.Context, req *llm.Request) ([]*Chan
 			// Check if fallback to legacy channel selection is allowed
 			settings := s.modelSettings(ctx)
 			if settings.FallbackToChannelsOnModelNotFound {
-				return s.selectChannelCadidates(ctx, req)
+				fallbackCandidates, fallbackErr := s.selectChannelCadidates(ctx, req)
+				if fallbackErr != nil {
+					return nil, fallbackErr
+				}
+
+				return s.applyInputModalityFilter(ctx, req, fallbackCandidates), nil
 			}
 
 			return nil, fmt.Errorf("%w: %q", biz.ErrInvalidModel, req.Model)
@@ -123,7 +132,32 @@ func (s *DefaultSelector) Select(ctx context.Context, req *llm.Request) ([]*Chan
 		return nil, fmt.Errorf("%w: %q", err, req.Model)
 	}
 
-	return candidates, nil
+	return s.applyInputModalityFilter(ctx, req, candidates), nil
+}
+
+// applyInputModalityFilter drops candidates whose upstream models are known to
+// lack an input modality carried by the request, for example an image request
+// reaching a text-only model. It is controlled by the system model settings and
+// has no effect when no capability source is wired.
+func (s *DefaultSelector) applyInputModalityFilter(
+	ctx context.Context,
+	req *llm.Request,
+	candidates []*ChannelModelsCandidate,
+) []*ChannelModelsCandidate {
+	if s.ModalityCapabilities == nil || len(candidates) == 0 {
+		return candidates
+	}
+
+	if !s.modelSettings(ctx).ShouldFilterUnsupportedInputModality() {
+		return candidates
+	}
+
+	requirements := requestModalityRequirements(req)
+	if len(requirements) == 0 {
+		return candidates
+	}
+
+	return filterCandidatesByUnsupportedModality(ctx, req, candidates, requirements, s.ModalityCapabilities)
 }
 
 // modelSettings prefers the snapshot of the request being served, since the
@@ -214,7 +248,7 @@ func (s *DefaultSelector) selectModelCandidates(ctx context.Context, req *llm.Re
 		return nil, fmt.Errorf("failed to resolve associations: %w", err)
 	}
 
-	candidates := filterResolvedCandidatesForRequest(ctx, req, resolvedCandidates)
+	candidates := filterResolvedCandidatesForRequest(ctx, req, resolvedCandidates, s.ModalityCapabilities)
 	if len(candidates) == 0 {
 		if log.DebugEnabled(ctx) {
 			log.Debug(ctx, "no candidates matched request conditions",

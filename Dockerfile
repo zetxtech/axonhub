@@ -18,6 +18,8 @@ COPY --from=frontend-builder /build/dist /dist
 FROM golang:1.27.5-alpine3.24 AS backend-builder
 
 WORKDIR /build
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 
 RUN apk add --no-cache git ca-certificates tzdata
 

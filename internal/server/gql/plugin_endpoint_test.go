@@ -457,6 +457,7 @@ func newPluginEndpointFixture(t *testing.T, name string, catalogHTTP ...*http.Cl
 	cacheCfg := xcache.Config{Mode: xcache.ModeMemory}
 	projectSvc := &biz.ProjectService{
 		ProjectCache: xcache.NewFromConfig[xcache.Entry[ent.Project]](cacheCfg),
+		UserCache:    xcache.NewFromConfig[ent.User](cacheCfg),
 	}
 	apiKeySvc := biz.NewAPIKeyService(biz.APIKeyServiceParams{
 		CacheConfig: cacheCfg, Ent: db, ProjectService: projectSvc, KeyPrefix: "ah",
@@ -464,7 +465,7 @@ func newPluginEndpointFixture(t *testing.T, name string, catalogHTTP ...*http.Cl
 	t.Cleanup(apiKeySvc.Stop)
 	systemSvc := biz.NewSystemService(biz.SystemServiceParams{CacheConfig: cacheCfg, Ent: db})
 	require.NoError(t, systemSvc.SetSecretKey(setupCtx, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
-	userSvc := biz.NewUserService(biz.UserServiceParams{CacheConfig: cacheCfg, Ent: db, APIKeyService: apiKeySvc})
+	userSvc := biz.NewUserService(biz.UserServiceParams{UserCache: biz.NewUserCache(cacheCfg), Ent: db, APIKeyService: apiKeySvc})
 	authSvc := biz.NewAuthService(biz.AuthServiceParams{
 		SystemService: systemSvc, APIKeyService: apiKeySvc, UserService: userSvc, Ent: db,
 	})

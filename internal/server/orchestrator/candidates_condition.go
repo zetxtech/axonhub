@@ -20,6 +20,7 @@ func filterResolvedCandidatesForRequest(
 	ctx context.Context,
 	req *llm.Request,
 	resolvedCandidates []*resolvedAssociationCandidate,
+	capabilities ModelInputModalitySource,
 ) []*ChannelModelsCandidate {
 	if len(resolvedCandidates) == 0 {
 		return []*ChannelModelsCandidate{}
@@ -49,7 +50,9 @@ func filterResolvedCandidatesForRequest(
 			continue
 		}
 
-		if !matchesAssociationWhen(promptTokens, stream, requestFormat, reasoningEffort, contentFeatures, requestHeaders, now, candidate.when) {
+		modelSupport := resolveCandidateModalitySupport(capabilities, candidate.models)
+
+		if !matchesAssociationWhen(promptTokens, stream, requestFormat, reasoningEffort, contentFeatures, requestHeaders, now, candidate.when, modelSupport) {
 			continue
 		}
 
@@ -168,6 +171,7 @@ func matchesAssociationWhen(
 	requestHeaders map[string]string,
 	now time.Time,
 	when *objects.ModelAssociationWhen,
+	modelSupport candidateModalitySupport,
 ) bool {
 	if when == nil {
 		return true
@@ -178,15 +182,19 @@ func matchesAssociationWhen(
 	}
 
 	if when.Condition != nil && !objects.Evaluate(*when.Condition, map[string]any{
-		objects.ModelAssociationConditionFieldPromptTokens:    promptTokens,
-		objects.ModelAssociationConditionFieldStream:          stream,
-		objects.ModelAssociationConditionFieldRequestFormat:   requestFormat,
-		objects.ModelAssociationConditionFieldReasoningEffort: reasoningEffort,
-		objects.ModelAssociationConditionFieldHasImage:        contentFeatures.hasImage,
-		objects.ModelAssociationConditionFieldHasVideo:        contentFeatures.hasVideo,
-		objects.ModelAssociationConditionFieldHasDocument:     contentFeatures.hasDocument,
-		objects.ModelAssociationConditionFieldHasAudio:        contentFeatures.hasAudio,
-		objects.ModelAssociationConditionFieldRequestHeader:   requestHeaders,
+		objects.ModelAssociationConditionFieldPromptTokens:          promptTokens,
+		objects.ModelAssociationConditionFieldStream:                stream,
+		objects.ModelAssociationConditionFieldRequestFormat:         requestFormat,
+		objects.ModelAssociationConditionFieldReasoningEffort:       reasoningEffort,
+		objects.ModelAssociationConditionFieldHasImage:              contentFeatures.hasImage,
+		objects.ModelAssociationConditionFieldHasVideo:              contentFeatures.hasVideo,
+		objects.ModelAssociationConditionFieldHasDocument:           contentFeatures.hasDocument,
+		objects.ModelAssociationConditionFieldHasAudio:              contentFeatures.hasAudio,
+		objects.ModelAssociationConditionFieldModelSupportsImage:    modelSupport.image,
+		objects.ModelAssociationConditionFieldModelSupportsVideo:    modelSupport.video,
+		objects.ModelAssociationConditionFieldModelSupportsDocument: modelSupport.document,
+		objects.ModelAssociationConditionFieldModelSupportsAudio:    modelSupport.audio,
+		objects.ModelAssociationConditionFieldRequestHeader:         requestHeaders,
 		"now": now,
 	}) {
 		return false

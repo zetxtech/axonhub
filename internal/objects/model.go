@@ -59,17 +59,21 @@ type ModelSettings struct {
 }
 
 const (
-	ModelAssociationConditionFieldPromptTokens        = "prompt_tokens"
-	ModelAssociationConditionFieldStream              = "stream"
-	ModelAssociationConditionFieldRequestFormat       = "request_format"
-	ModelAssociationConditionFieldReasoningEffort     = "reasoning_effort"
-	ModelAssociationConditionFieldDailyTime           = "daily_time"
-	ModelAssociationConditionFieldHasImage            = "has_image"
-	ModelAssociationConditionFieldHasVideo            = "has_video"
-	ModelAssociationConditionFieldHasDocument         = "has_document"
-	ModelAssociationConditionFieldHasAudio            = "has_audio"
-	ModelAssociationConditionFieldRequestHeader       = "request_header"
-	ModelAssociationConditionFieldRequestHeaderPrefix = "request_header."
+	ModelAssociationConditionFieldPromptTokens          = "prompt_tokens"
+	ModelAssociationConditionFieldStream                = "stream"
+	ModelAssociationConditionFieldRequestFormat         = "request_format"
+	ModelAssociationConditionFieldReasoningEffort       = "reasoning_effort"
+	ModelAssociationConditionFieldDailyTime             = "daily_time"
+	ModelAssociationConditionFieldHasImage              = "has_image"
+	ModelAssociationConditionFieldHasVideo              = "has_video"
+	ModelAssociationConditionFieldHasDocument           = "has_document"
+	ModelAssociationConditionFieldHasAudio              = "has_audio"
+	ModelAssociationConditionFieldModelSupportsImage    = "model_supports_image"
+	ModelAssociationConditionFieldModelSupportsVideo    = "model_supports_video"
+	ModelAssociationConditionFieldModelSupportsDocument = "model_supports_document"
+	ModelAssociationConditionFieldModelSupportsAudio    = "model_supports_audio"
+	ModelAssociationConditionFieldRequestHeader         = "request_header"
+	ModelAssociationConditionFieldRequestHeaderPrefix   = "request_header."
 )
 
 type ModelAssociation struct {

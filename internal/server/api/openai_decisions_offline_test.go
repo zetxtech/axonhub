@@ -69,7 +69,7 @@ func TestOpenAIHandlers_CreateDecisions_usesOfflineUpstreamAndPreservesClientSha
 	require.NoError(t, err)
 
 	channelService, requestService, systemService, usageLogService := setupSpeechAPITestServices(t, client)
-	projectService := biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client})
+	projectService := biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client, UserCache: biz.NewUserCache(xcache.Config{Mode: xcache.ModeMemory})})
 	apiKeyService := biz.NewAPIKeyService(biz.APIKeyServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client, ProjectService: projectService, KeyPrefix: "ah"})
 	t.Cleanup(apiKeyService.Stop)
 	authService := biz.NewAuthService(biz.AuthServiceParams{APIKeyService: apiKeyService, Ent: client})
@@ -149,7 +149,7 @@ func newDecisionsOfflineHarness(t *testing.T, upstreamBody string, withTrace boo
 	orchestratorInstance := orchestrator.NewChatCompletionOrchestrator(channelService, nil, requestService, httpclient.NewHttpClient(), decisions.NewInboundTransformer(), systemService, usageLogService, promptService, nil, promptProtectionService, biz.NewLiveStreamRegistry(), orchestrator.NewChannelLimiterManager(), nil, orchestrator.PluginIntegration{}).
 		WithChannelSelector(&decisionsAPITestSelector{candidates: []*orchestrator.ChannelModelsCandidate{{Channel: &biz.Channel{Channel: channelRow, Outbound: outbound}, Models: []biz.ChannelModelEntry{{RequestModel: "gpt-6-luna", ActualModel: "gpt-6-luna"}}}}})
 	handlers := &OpenAIHandlers{DecisionsHandlers: NewChatCompletionHandlers(orchestratorInstance)}
-	projectService := biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client})
+	projectService := biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client, UserCache: biz.NewUserCache(xcache.Config{Mode: xcache.ModeMemory})})
 	apiKeyService := biz.NewAPIKeyService(biz.APIKeyServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client, ProjectService: projectService, KeyPrefix: "ah"})
 	t.Cleanup(apiKeyService.Stop)
 	authService := biz.NewAuthService(biz.AuthServiceParams{APIKeyService: apiKeyService, Ent: client})

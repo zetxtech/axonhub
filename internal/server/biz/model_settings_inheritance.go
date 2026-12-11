@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/samber/lo"
+
 	"github.com/looplj/axonhub/internal/ent"
 	"github.com/looplj/axonhub/internal/objects"
 )
@@ -12,6 +14,10 @@ import (
 func normalizeSystemModelSettings(settings *SystemModelSettings) {
 	if settings == nil {
 		return
+	}
+
+	if settings.FilterUnsupportedInputModality == nil {
+		settings.FilterUnsupportedInputModality = lo.ToPtr(true)
 	}
 
 	if settings.DeveloperSettings == nil {

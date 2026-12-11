@@ -30,12 +30,17 @@ type ProjectServiceParams struct {
 
 	CacheConfig xcache.Config
 	Ent         *ent.Client
+	// UserCache is the user snapshot cache shared with UserService. Project
+	// memberships are embedded in those snapshots, so CreateProject must
+	// invalidate the creator's entry after assigning them as owner.
+	UserCache xcache.Cache[ent.User]
 }
 
 type ProjectService struct {
 	*AbstractService
 
 	ProjectCache        xcache.Cache[xcache.Entry[ent.Project]]
+	UserCache           xcache.Cache[ent.User]
 	permissionValidator *PermissionValidator
 }
 
@@ -45,6 +50,7 @@ func NewProjectService(params ProjectServiceParams) *ProjectService {
 			db: params.Ent,
 		},
 		ProjectCache:        xcache.NewFromConfig[xcache.Entry[ent.Project]](params.CacheConfig),
+		UserCache:           params.UserCache,
 		permissionValidator: NewPermissionValidator(),
 	}
 }
@@ -152,6 +158,14 @@ func (s *ProjectService) CreateProject(ctx context.Context, input ent.CreateProj
 		Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to assign user to project: %w", err)
+	}
+
+	if s.UserCache != nil {
+		runAfterCommit(ctx, func(ctx context.Context) {
+			if err := s.UserCache.Delete(ctx, buildUserCacheKey(currentUser.ID)); err != nil {
+				log.Warn(ctx, "failed to invalidate user cache after creating project", zap.Error(err))
+			}
+		})
 	}
 
 	return proj, nil

@@ -40,7 +40,7 @@ func TestServerMiddlewareDSHTrace(t *testing.T) {
 	key := client.APIKey.Create().SetName("dsh key").SetKey("ah-dsh-middleware-test").SetUserID(owner.ID).SetProjectID(testProject.ID).SetType(apikey.TypeUser).SaveX(ctx)
 	cache := xcache.Config{Mode: xcache.ModeMemory}
 	system := biz.NewSystemService(biz.SystemServiceParams{Ent: client, CacheConfig: cache})
-	projects := biz.NewProjectService(biz.ProjectServiceParams{Ent: client, CacheConfig: cache})
+	projects := biz.NewProjectService(biz.ProjectServiceParams{Ent: client, CacheConfig: cache, UserCache: biz.NewUserCache(cache)})
 	keys := biz.NewAPIKeyService(biz.APIKeyServiceParams{Ent: client, CacheConfig: cache, ProjectService: projects, KeyPrefix: "ah"})
 	t.Cleanup(keys.Stop)
 	auth := biz.NewAuthService(biz.AuthServiceParams{Ent: client, SystemService: system, APIKeyService: keys})

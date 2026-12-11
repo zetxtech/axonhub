@@ -127,6 +127,17 @@ func (r *mutationResolver) UpdateSystemModelSettings(ctx context.Context, input 
 		input.DeveloperSettings = current.DeveloperSettings
 	}
 
+	// The input models a full settings update, but clients built before this
+	// field existed cannot send it. Preserve the current value unless the
+	// caller explicitly sets it.
+	if input.FilterUnsupportedInputModality == nil {
+		current, err := r.systemService.ModelSettings(ctx)
+		if err != nil {
+			return false, fmt.Errorf("failed to get current system model settings: %w", err)
+		}
+		input.FilterUnsupportedInputModality = current.FilterUnsupportedInputModality
+	}
+
 	err := r.systemService.SetModelSettings(ctx, input)
 	if err != nil {
 		return false, fmt.Errorf("failed to update system model settings: %w", err)

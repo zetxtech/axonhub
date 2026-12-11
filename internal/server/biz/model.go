@@ -241,7 +241,11 @@ func validateFilterLeaf(condition objects.Condition) error {
 	case objects.ModelAssociationConditionFieldHasImage,
 		objects.ModelAssociationConditionFieldHasVideo,
 		objects.ModelAssociationConditionFieldHasDocument,
-		objects.ModelAssociationConditionFieldHasAudio:
+		objects.ModelAssociationConditionFieldHasAudio,
+		objects.ModelAssociationConditionFieldModelSupportsImage,
+		objects.ModelAssociationConditionFieldModelSupportsVideo,
+		objects.ModelAssociationConditionFieldModelSupportsDocument,
+		objects.ModelAssociationConditionFieldModelSupportsAudio:
 		return validateBoolEqualityLeaf(condition, condition.Field)
 	default:
 		return fmt.Errorf("unsupported condition field %q", condition.Field)

@@ -1,6 +1,10 @@
 package biz
 
-import "github.com/looplj/axonhub/internal/objects"
+import (
+	"github.com/samber/lo"
+
+	"github.com/looplj/axonhub/internal/objects"
+)
 
 const (
 	defaultChannelTestSystemPrompt = "You are a helpful assistant."
@@ -95,6 +99,7 @@ var defaultModelSettings = SystemModelSettings{
 	AutoReasoningEffort:               false,
 	ModelBlacklistRegex:               "",
 	HideUnroutableModelsInList:        false,
+	FilterUnsupportedInputModality:    lo.ToPtr(true),
 	DeveloperSettings:                 []*DeveloperModelSettings{},
 }
 

@@ -61,7 +61,7 @@ func newCodexRouteHarness(t *testing.T) *codexRouteHarness {
 	system := biz.NewSystemService(biz.SystemServiceParams{Ent: db, CacheConfig: cache})
 	channels := biz.NewChannelServiceForTest(db)
 	t.Cleanup(channels.Stop)
-	projects := biz.NewProjectService(biz.ProjectServiceParams{Ent: db, CacheConfig: cache})
+	projects := biz.NewProjectService(biz.ProjectServiceParams{Ent: db, CacheConfig: cache, UserCache: biz.NewUserCache(cache)})
 	keys := biz.NewAPIKeyService(biz.APIKeyServiceParams{Ent: db, CacheConfig: cache, ProjectService: projects, KeyPrefix: "ah"})
 	t.Cleanup(keys.Stop)
 	auth := biz.NewAuthService(biz.AuthServiceParams{Ent: db, SystemService: system, APIKeyService: keys, AllowNoAuth: true})

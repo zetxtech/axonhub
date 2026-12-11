@@ -212,6 +212,7 @@ type SystemModelSettings {
   autoReasoningEffort: Boolean!
   modelBlacklistRegex: String!
   hideUnroutableModelsInList: Boolean!
+  filterUnsupportedInputModality: Boolean
   developerSettings: [DeveloperModelSettings!]!
 }
 
@@ -222,6 +223,7 @@ input UpdateSystemModelSettingsInput {
   autoReasoningEffort: Boolean
   modelBlacklistRegex: String
   hideUnroutableModelsInList: Boolean
+  filterUnsupportedInputModality: Boolean
   developerSettings: [DeveloperModelSettingsInput!]
 }
 

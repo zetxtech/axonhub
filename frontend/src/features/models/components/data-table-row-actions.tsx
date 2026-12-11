@@ -34,7 +34,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const openRowDialog = (dialog: Parameters<typeof setOpen>[0]) => {
     setMenuOpen(false);
     setCurrentRow(row.original);
-    window.setTimeout(() => setOpen(dialog), 0);
+    // Open after the menu's close animation so the two overlay layers never
+    // overlap; overlapping teardown is what leaves stuck aria-hidden/pointer
+    // state behind (see lib/overlay-guard.ts).
+    window.setTimeout(() => setOpen(dialog), 180);
   };
 
   return (

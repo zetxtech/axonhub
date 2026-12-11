@@ -72,6 +72,15 @@ const contentFeatureConditionFields = [
   { value: 'has_audio', label: 'Has audio' },
 ] as const;
 
+// Model capability fields evaluate the association's target upstream model
+// (from the model catalog) rather than the incoming request.
+const modelCapabilityConditionFields = [
+  { value: 'model_supports_image', label: 'Model supports image' },
+  { value: 'model_supports_video', label: 'Model supports video' },
+  { value: 'model_supports_document', label: 'Model supports document' },
+  { value: 'model_supports_audio', label: 'Model supports audio' },
+] as const;
+
 const whenFilterFields: FilterBuilderField[] = [
   {
     value: 'prompt_tokens',
@@ -95,6 +104,15 @@ const whenFilterFields: FilterBuilderField[] = [
     ],
   },
   ...contentFeatureConditionFields.map((field) => ({
+    value: field.value,
+    label: field.label,
+    type: 'boolean' as const,
+    operators: [
+      { value: 'eq', label: '= Equals' },
+      { value: 'ne', label: '!= Not equal' },
+    ],
+  })),
+  ...modelCapabilityConditionFields.map((field) => ({
     value: field.value,
     label: field.label,
     type: 'boolean' as const,
@@ -199,7 +217,11 @@ function resolveWhenFilterField(field?: string) {
 }
 
 function isBooleanConditionField(field?: string): boolean {
-  return field === 'stream' || contentFeatureConditionFields.some((item) => item.value === field);
+  return (
+    field === 'stream' ||
+    contentFeatureConditionFields.some((item) => item.value === field) ||
+    modelCapabilityConditionFields.some((item) => item.value === field)
+  );
 }
 
 const DEFAULT_WHEN_CONDITION: FilterBuilderGroupListValue = {
@@ -1224,9 +1246,38 @@ function readPromptTokensCondition(
   return {
     enabled: Boolean(when.enabled),
     condition: {
-      groups: normalizeWhenCondition(condition, 0, MAX_WHEN_CONDITION_DEPTH)?.conditions || [],
+      groups: toFilterBuilderGroups(normalizeWhenCondition(condition, 0, MAX_WHEN_CONDITION_DEPTH)),
     },
   };
+}
+
+// toFilterBuilderGroups converts a stored condition tree into the group list the
+// filter builder renders. Leaves stored directly under the root (or a leaf
+// root) are wrapped into a single group: the builder only renders group nodes
+// at the top level, so flat leaves would otherwise display as empty groups.
+function toFilterBuilderGroups(root?: FilterBuilderCondition | null): FilterBuilderCondition[] {
+  if (!root) {
+    return [];
+  }
+
+  const children = root.type === 'group' ? root.conditions || [] : [root];
+
+  if (children.length === 0) {
+    return [];
+  }
+
+  const hasLeaf = children.some((node) => node.type !== 'group');
+
+  // Dialog-authored conditions store exactly one group child; render it as-is.
+  if (!hasLeaf && children.length === 1) {
+    return children;
+  }
+
+  // Flat leaves or unusual shapes are wrapped into one group so nothing is
+  // dropped by the builder.
+  const logic = root.type === 'group' && root.logic === 'or' ? 'or' : 'and';
+
+  return [{ type: 'group', logic, conditions: children }];
 }
 
 function normalizeWhenCondition(

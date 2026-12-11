@@ -27,8 +27,13 @@ import './index.css';
 // Initialize i18n
 import './lib/i18n';
 import i18n from './lib/i18n';
+import { installOverlayGuard } from './lib/overlay-guard';
 // Generated Routes
 import { routeTree } from './routeTree.gen';
+
+// Recover the page when a backgrounded window leaves an overlay mid-teardown
+// (stuck aria-hidden/pointer lock, menus that never unmount).
+installOverlayGuard();
 
 
 // A deploy replaces the hashed chunk files. A tab that is still running the

@@ -25,7 +25,7 @@ import (
 type UserServiceParams struct {
 	fx.In
 
-	CacheConfig   xcache.Config
+	UserCache     xcache.Cache[ent.User]
 	Ent           *ent.Client
 	APIKeyService *APIKeyService
 }
@@ -43,10 +43,18 @@ func NewUserService(params UserServiceParams) *UserService {
 		AbstractService: &AbstractService{
 			db: params.Ent,
 		},
-		UserCache:           xcache.NewFromConfig[ent.User](params.CacheConfig),
+		UserCache:           params.UserCache,
 		apiKeyService:       params.APIKeyService,
 		permissionValidator: NewPermissionValidator(),
 	}
+}
+
+// NewUserCache builds the shared cache for user snapshots. It is provided as a
+// standalone dependency so that services which change project memberships
+// (which the cached snapshot embeds) can invalidate the same instance that
+// UserService reads from instead of a private copy.
+func NewUserCache(cfg xcache.Config) xcache.Cache[ent.User] {
+	return xcache.NewFromConfig[ent.User](cfg)
 }
 
 // CreateUser creates a new user with hashed password.

@@ -2148,6 +2148,7 @@ type ComplexityRoot struct {
 		DefaultModelAPIIncludeAll         func(childComplexity int) int
 		DeveloperSettings                 func(childComplexity int) int
 		FallbackToChannelsOnModelNotFound func(childComplexity int) int
+		FilterUnsupportedInputModality    func(childComplexity int) int
 		HideUnroutableModelsInList        func(childComplexity int) int
 		ModelBlacklistRegex               func(childComplexity int) int
 		QueryAllChannelModels             func(childComplexity int) int
@@ -12249,6 +12250,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.SystemModelSettings.FallbackToChannelsOnModelNotFound(childComplexity), true
+	case "SystemModelSettings.filterUnsupportedInputModality":
+		if e.complexity.SystemModelSettings.FilterUnsupportedInputModality == nil {
+			break
+		}
+
+		return e.complexity.SystemModelSettings.FilterUnsupportedInputModality(childComplexity), true
 	case "SystemModelSettings.hideUnroutableModelsInList":
 		if e.complexity.SystemModelSettings.HideUnroutableModelsInList == nil {
 			break
@@ -57372,6 +57379,8 @@ func (ec *executionContext) fieldContext_Query_systemModelSettings(_ context.Con
 				return ec.fieldContext_SystemModelSettings_modelBlacklistRegex(ctx, field)
 			case "hideUnroutableModelsInList":
 				return ec.fieldContext_SystemModelSettings_hideUnroutableModelsInList(ctx, field)
+			case "filterUnsupportedInputModality":
+				return ec.fieldContext_SystemModelSettings_filterUnsupportedInputModality(ctx, field)
 			case "developerSettings":
 				return ec.fieldContext_SystemModelSettings_developerSettings(ctx, field)
 			}
@@ -65784,6 +65793,35 @@ func (ec *executionContext) _SystemModelSettings_hideUnroutableModelsInList(ctx 
 }
 
 func (ec *executionContext) fieldContext_SystemModelSettings_hideUnroutableModelsInList(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SystemModelSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _SystemModelSettings_filterUnsupportedInputModality(ctx context.Context, field graphql.CollectedField, obj *biz.SystemModelSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_SystemModelSettings_filterUnsupportedInputModality,
+		func(ctx context.Context) (any, error) {
+			return obj.FilterUnsupportedInputModality, nil
+		},
+		nil,
+		ec.marshalOBoolean2ᚖbool,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_SystemModelSettings_filterUnsupportedInputModality(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "SystemModelSettings",
 		Field:      field,
@@ -98704,7 +98742,7 @@ func (ec *executionContext) unmarshalInputUpdateSystemModelSettingsInput(ctx con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"fallbackToChannelsOnModelNotFound", "queryAllChannelModels", "defaultModelAPIIncludeAll", "autoReasoningEffort", "modelBlacklistRegex", "hideUnroutableModelsInList", "developerSettings"}
+	fieldsInOrder := [...]string{"fallbackToChannelsOnModelNotFound", "queryAllChannelModels", "defaultModelAPIIncludeAll", "autoReasoningEffort", "modelBlacklistRegex", "hideUnroutableModelsInList", "filterUnsupportedInputModality", "developerSettings"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -98753,6 +98791,13 @@ func (ec *executionContext) unmarshalInputUpdateSystemModelSettingsInput(ctx con
 				return it, err
 			}
 			it.HideUnroutableModelsInList = data
+		case "filterUnsupportedInputModality":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("filterUnsupportedInputModality"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FilterUnsupportedInputModality = data
 		case "developerSettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("developerSettings"))
 			data, err := ec.unmarshalODeveloperModelSettingsInput2ᚕᚖgithubᚗcomᚋloopljᚋaxonhubᚋinternalᚋserverᚋbizᚐDeveloperModelSettingsᚄ(ctx, v)
@@ -122023,6 +122068,8 @@ func (ec *executionContext) _SystemModelSettings(ctx context.Context, sel ast.Se
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "filterUnsupportedInputModality":
+			out.Values[i] = ec._SystemModelSettings_filterUnsupportedInputModality(ctx, field, obj)
 		case "developerSettings":
 			out.Values[i] = ec._SystemModelSettings_developerSettings(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

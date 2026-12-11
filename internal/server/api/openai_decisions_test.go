@@ -160,7 +160,7 @@ func TestOpenAIHandlers_CreateDecisions_authenticatedRoutePersistsMetadata(t *te
 	orchestratorInstance.PipelineFactory = pipeline.NewFactory(executor)
 	handlers := &OpenAIHandlers{DecisionsHandlers: NewChatCompletionHandlers(orchestratorInstance)}
 
-	projectService := biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client})
+	projectService := biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client, UserCache: biz.NewUserCache(xcache.Config{Mode: xcache.ModeMemory})})
 	apiKeyService := biz.NewAPIKeyService(biz.APIKeyServiceParams{
 		CacheConfig:    xcache.Config{Mode: xcache.ModeMemory},
 		Ent:            client,
@@ -198,7 +198,7 @@ func TestOpenAIHandlers_CreateDecisions_unauthenticatedRouteIsRejected(t *testin
 	apiKeyService := biz.NewAPIKeyService(biz.APIKeyServiceParams{
 		CacheConfig:    xcache.Config{Mode: xcache.ModeMemory},
 		Ent:            client,
-		ProjectService: biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client}),
+		ProjectService: biz.NewProjectService(biz.ProjectServiceParams{CacheConfig: xcache.Config{Mode: xcache.ModeMemory}, Ent: client, UserCache: biz.NewUserCache(xcache.Config{Mode: xcache.ModeMemory})}),
 		KeyPrefix:      "ah",
 	})
 	t.Cleanup(apiKeyService.Stop)

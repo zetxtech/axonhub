@@ -105,7 +105,9 @@ export type FilterCondition = {
 export const filterConditionSchema: z.ZodType<FilterCondition> = z.object({
   type: z.enum(['condition', 'group']).default('condition'),
   logic: z.string().optional(),
-  conditions: z.array(z.lazy(() => filterConditionSchema)).optional().default([]),
+  // The API returns null for a group node without children; treat null like a
+  // missing list so one such node cannot invalidate the whole response.
+  conditions: z.array(z.lazy(() => filterConditionSchema)).nullish().transform((v) => v ?? []),
   field: z.string().optional(),
   operator: z.string().optional(),
   value: z.any().optional(),

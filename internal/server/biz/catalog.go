@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,15 +53,15 @@ type CatalogSnapshot struct {
 	contentHash string
 }
 
-// catalogPayload is a finished JSON payload. Only encoded bytes are retained:
-// the upstream catalog decoded into maps costs ~4x its JSON size and is all
-// pointers the GC has to scan.
+// catalogPayload is a finished JSON payload. The encoded catalog remains the source of truth;
+// modelInputs is a compact index used by request-time routing capability checks.
 type catalogPayload struct {
 	data        []byte
 	fetchedAt   time.Time
 	source      string
 	upstreamURL string
 	contentHash string
+	modelInputs map[string]map[string]struct{}
 }
 
 type heldCatalog struct {
@@ -75,13 +76,15 @@ type CatalogService struct {
 	system     *SystemService
 	httpClient *httpclient.HttpClient
 
-	mu          sync.Mutex
-	filtered    heldCatalog
-	unfiltered  heldCatalog
-	generation  uint64
-	upstreamURL string // Effective mirror for this cache generation.
-	holdTTL     time.Duration
-	sf          singleflight.Group
+	mu                  sync.RWMutex
+	filtered            heldCatalog
+	unfiltered          heldCatalog
+	generation          uint64
+	upstreamURL         string // Effective mirror for this cache generation.
+	holdTTL             time.Duration
+	sf                  singleflight.Group
+	fallbackOnce        sync.Once
+	fallbackModelInputs map[string]map[string]struct{}
 }
 
 func NewCatalogService(system *SystemService, httpClient *httpclient.HttpClient) *CatalogService {
@@ -338,12 +341,18 @@ func (s *CatalogService) slot(filtered bool) *heldCatalog {
 // hold keeps the payload for holdTTL, then releases it.
 func (s *CatalogService) hold(filtered bool, data []byte, source, upstreamURL string, generation uint64) *catalogPayload {
 	digest := sha256.Sum256(data)
+	var modelInputs map[string]map[string]struct{}
+	if !filtered {
+		modelInputs = buildModelInputModalityIndex(data)
+	}
+
 	payload := &catalogPayload{
 		data:        data,
 		fetchedAt:   time.Now().UTC(),
 		source:      source,
 		upstreamURL: upstreamURL,
 		contentHash: hex.EncodeToString(digest[:]),
+		modelInputs: modelInputs,
 	}
 
 	s.mu.Lock()
@@ -373,6 +382,88 @@ func (s *CatalogService) hold(filtered bool, data []byte, source, upstreamURL st
 	})
 
 	return payload
+}
+
+func (s *CatalogService) ModelInputModalities(modelID string) (map[string]struct{}, bool) {
+	modelID = strings.ToLower(strings.TrimSpace(modelID))
+	if modelID == "" {
+		return nil, false
+	}
+
+	s.mu.RLock()
+	payload := s.unfiltered.payload
+	s.mu.RUnlock()
+	if payload != nil {
+		modalities, ok := payload.modelInputs[modelID]
+		if !ok || len(modalities) == 0 {
+			return nil, false
+		}
+
+		return modalities, true
+	}
+
+	s.fallbackOnce.Do(func() {
+		s.fallbackModelInputs = buildModelInputModalityIndex(fallbackCatalogJSON())
+	})
+
+	modalities, ok := s.fallbackModelInputs[modelID]
+	if !ok || len(modalities) == 0 {
+		return nil, false
+	}
+
+	return modalities, true
+}
+
+func buildModelInputModalityIndex(data []byte) map[string]map[string]struct{} {
+	index := make(map[string]map[string]struct{})
+	gjson.GetBytes(data, "providers").ForEach(func(_, provider gjson.Result) bool {
+		provider.Get("models").ForEach(func(_, model gjson.Result) bool {
+			recordCatalogModelInputs(index, model.Get("id").String(), model)
+
+			canonical := strings.TrimSpace(model.Get("canonical_model_id").String())
+			if idx := strings.LastIndex(canonical, "/"); idx >= 0 && idx+1 < len(canonical) {
+				recordCatalogModelInputs(index, canonical[idx+1:], model)
+			}
+
+			return true
+		})
+		return true
+	})
+
+	return index
+}
+
+func recordCatalogModelInputs(index map[string]map[string]struct{}, modelID string, model gjson.Result) {
+	modelID = strings.ToLower(strings.TrimSpace(modelID))
+	if modelID == "" {
+		return
+	}
+
+	inputs := model.Get("modalities.input")
+	if !inputs.IsArray() {
+		return
+	}
+
+	var modalities map[string]struct{}
+	inputs.ForEach(func(_, value gjson.Result) bool {
+		if value.Type != gjson.String {
+			return true
+		}
+
+		modality := strings.ToLower(strings.TrimSpace(value.String()))
+		if modality == "" {
+			return true
+		}
+		if modalities == nil {
+			modalities = index[modelID]
+			if modalities == nil {
+				modalities = make(map[string]struct{})
+				index[modelID] = modalities
+			}
+		}
+		modalities[modality] = struct{}{}
+		return true
+	})
 }
 
 func (h *heldCatalog) clear() {

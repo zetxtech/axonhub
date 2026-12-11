@@ -77,13 +77,14 @@ func setupAdminGraphqlAuth(t *testing.T) adminGraphqlAuthFixture {
 	cacheCfg := xcache.Config{Mode: xcache.ModeMemory}
 	projectSvc := &biz.ProjectService{
 		ProjectCache: xcache.NewFromConfig[xcache.Entry[ent.Project]](cacheCfg),
+		UserCache:    xcache.NewFromConfig[ent.User](cacheCfg),
 	}
 	apiKeySvc := biz.NewAPIKeyService(biz.APIKeyServiceParams{
 		CacheConfig: cacheCfg, Ent: client, ProjectService: projectSvc, KeyPrefix: "ah",
 	})
 	t.Cleanup(apiKeySvc.Stop)
 	userSvc := biz.NewUserService(biz.UserServiceParams{
-		CacheConfig: cacheCfg, Ent: client, APIKeyService: apiKeySvc,
+		UserCache: xcache.NewFromConfig[ent.User](cacheCfg), Ent: client, APIKeyService: apiKeySvc,
 	})
 	systemSvc := biz.NewSystemService(biz.SystemServiceParams{CacheConfig: cacheCfg, Ent: client})
 

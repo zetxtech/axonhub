@@ -58,6 +58,7 @@ export function ModelSettingsDialog() {
   const [autoReasoningEffort, setAutoReasoningEffort] = React.useState(false);
   const [modelBlacklistRegex, setModelBlacklistRegex] = React.useState('');
   const [hideUnroutableModelsInList, setHideUnroutableModelsInList] = React.useState(false);
+  const [filterUnsupportedInputModality, setFilterUnsupportedInputModality] = React.useState(true);
   const [catalogUpstreamURL, setCatalogUpstreamURL] = React.useState('');
 
   // Reset the form from the server state whenever the dialog opens.
@@ -75,6 +76,7 @@ export function ModelSettingsDialog() {
       setAutoReasoningEffort(settings.autoReasoningEffort);
       setModelBlacklistRegex(settings.modelBlacklistRegex ?? '');
       setHideUnroutableModelsInList(settings.hideUnroutableModelsInList);
+      setFilterUnsupportedInputModality(settings.filterUnsupportedInputModality ?? true);
     }
   }, [settings, isOpen]);
 
@@ -91,7 +93,8 @@ export function ModelSettingsDialog() {
       settings.defaultModelAPIIncludeAll !== defaultModelAPIIncludeAll ||
       settings.autoReasoningEffort !== autoReasoningEffort ||
       (settings.modelBlacklistRegex ?? '') !== modelBlacklistRegex ||
-      settings.hideUnroutableModelsInList !== hideUnroutableModelsInList);
+      settings.hideUnroutableModelsInList !== hideUnroutableModelsInList ||
+      (settings.filterUnsupportedInputModality ?? true) !== filterUnsupportedInputModality);
 
   const catalogChanged = !!catalogSettings && catalogSettings.upstreamURL !== catalogUpstreamURL.trim();
 
@@ -108,6 +111,7 @@ export function ModelSettingsDialog() {
         autoReasoningEffort: autoReasoningEffort,
         modelBlacklistRegex: modelBlacklistRegex,
         hideUnroutableModelsInList: hideUnroutableModelsInList,
+        filterUnsupportedInputModality: filterUnsupportedInputModality,
         developerSettings: settings?.developerSettings || [],
       };
       await updateModelSettings.mutateAsync(input);
@@ -129,6 +133,7 @@ export function ModelSettingsDialog() {
     autoReasoningEffort,
     modelBlacklistRegex,
     hideUnroutableModelsInList,
+    filterUnsupportedInputModality,
     settings?.developerSettings,
     catalogUpstreamURL,
     setOpen,
@@ -175,6 +180,14 @@ export function ModelSettingsDialog() {
                   description={t('models.dialogs.settings.autoReasoningEffort.description')}
                   checked={autoReasoningEffort}
                   onCheckedChange={setAutoReasoningEffort}
+                  disabled={isSaving}
+                />
+                <SettingsSwitchRow
+                  id='filter-unsupported-input-modality'
+                  label={t('models.dialogs.settings.filterUnsupportedInputModality.label')}
+                  description={t('models.dialogs.settings.filterUnsupportedInputModality.description')}
+                  checked={filterUnsupportedInputModality}
+                  onCheckedChange={setFilterUnsupportedInputModality}
                   disabled={isSaving}
                 />
               </SettingsSection>

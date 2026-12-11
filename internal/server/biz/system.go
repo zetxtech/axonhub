@@ -474,10 +474,24 @@ type SystemModelSettings struct {
 	// does not affect the admin GraphQL models table.
 	HideUnroutableModelsInList bool `json:"hide_unroutable_models_in_list"`
 
+	// FilterUnsupportedInputModality controls whether model routing skips
+	// candidate channel models that the model catalog knows do not support one
+	// of the input modalities carried by the request (for example an image
+	// request reaching a text-only model). Models without catalog capability
+	// data are never skipped. Nil means enabled, which is the default.
+	FilterUnsupportedInputModality *bool `json:"filter_unsupported_input_modality"`
+
 	// DeveloperSettings stores reusable channel association rules keyed by model developer.
 	// Models with the same developer inherit these associations before applying their
 	// own model-level associations.
 	DeveloperSettings []*DeveloperModelSettings `json:"developer_settings"`
+}
+
+// ShouldFilterUnsupportedInputModality reports whether routing skips candidates
+// whose upstream models are known not to support an input modality carried by
+// the request. An unset value means enabled.
+func (s *SystemModelSettings) ShouldFilterUnsupportedInputModality() bool {
+	return s == nil || s.FilterUnsupportedInputModality == nil || *s.FilterUnsupportedInputModality
 }
 
 // DeveloperModelSettings represents reusable model association rules for one model developer.
@@ -674,9 +688,15 @@ type SystemServiceParams struct {
 	SafeguardsConfig safeguards.Config `optional:"true"`
 	CacheConfig      xcache.Config
 	Ent              *ent.Client
+	UserCache        xcache.Cache[ent.User]
 }
 
 func NewSystemService(params SystemServiceParams) *SystemService {
+	userCache := params.UserCache
+	if userCache == nil {
+		userCache = NewUserCache(params.CacheConfig)
+	}
+
 	return &SystemService{
 		AbstractService: &AbstractService{
 			db: params.Ent,
@@ -684,6 +704,7 @@ func NewSystemService(params SystemServiceParams) *SystemService {
 		safeguardsDefaults: params.SafeguardsConfig,
 		CacheConfig:        params.CacheConfig,
 		Cache:              xcache.NewFromConfig[ent.System](params.CacheConfig),
+		UserCache:          userCache,
 	}
 }
 
@@ -694,6 +715,7 @@ type SystemService struct {
 
 	CacheConfig xcache.Config
 	Cache       xcache.Cache[ent.System]
+	UserCache   xcache.Cache[ent.User]
 
 	mu           sync.RWMutex
 	timeLocation *time.Location
@@ -787,7 +809,11 @@ func (s *SystemService) Initialize(ctx context.Context, params *InitializeSystem
 	// Set user in context for project creation
 	ctx = contexts.WithUser(ctx, user)
 	// Create default project and assign owner
-	projectService := NewProjectService(ProjectServiceParams{})
+	projectService := NewProjectService(ProjectServiceParams{
+		CacheConfig: s.CacheConfig,
+		Ent:         s.entFromContext(ctx),
+		UserCache:   s.UserCache,
+	})
 	projectInput := ent.CreateProjectInput{
 		Name:        "Default",
 		Description: lo.ToPtr("Default project"),

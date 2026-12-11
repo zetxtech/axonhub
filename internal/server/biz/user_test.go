@@ -40,6 +40,7 @@ func setupTestUserAPIKeyService(t *testing.T, userService *UserService, client *
 	projectService := NewProjectService(ProjectServiceParams{
 		CacheConfig: cacheConfig,
 		Ent:         client,
+		UserCache:   userService.UserCache,
 	})
 	apiKeyService := NewAPIKeyService(APIKeyServiceParams{
 		CacheConfig:    cacheConfig,
@@ -1207,6 +1208,41 @@ func TestUpdateUser_CacheInvalidation(t *testing.T) {
 	require.Error(t, err, "User cache should be invalidated after update")
 }
 
+func TestCreateProjectInvalidatesCreatorUserCache(t *testing.T) {
+	userService, client := setupTestUserService(t)
+	defer client.Close()
+
+	ctx := ent.NewContext(context.Background(), client)
+	ctx = authz.WithTestBypass(ctx)
+	owner := createOwnerUser(t, ctx, client)
+	ctx = contexts.WithUser(ctx, owner)
+
+	projectService := NewProjectService(ProjectServiceParams{
+		CacheConfig: xcache.Config{Mode: xcache.ModeMemory},
+		Ent:         client,
+		UserCache:   userService.UserCache,
+	})
+
+	cachedUser, err := userService.GetUserByID(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Empty(t, cachedUser.Edges.Projects)
+
+	cacheKey := buildUserCacheKey(owner.ID)
+	_, err = userService.UserCache.Get(ctx, cacheKey)
+	require.NoError(t, err)
+
+	project, err := projectService.CreateProject(ctx, ent.CreateProjectInput{Name: "New Project"})
+	require.NoError(t, err)
+
+	_, err = userService.UserCache.Get(ctx, cacheKey)
+	require.Error(t, err, "user cache should be invalidated after creating a project")
+
+	updatedUser, err := userService.GetUserByID(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Len(t, updatedUser.Edges.Projects, 1)
+	require.Equal(t, project.ID, updatedUser.Edges.Projects[0].ID)
+}
+
 func TestUpdateUserStatus_CacheInvalidation(t *testing.T) {
 	userService, client := setupTestUserService(t)
 	defer client.Close()
@@ -1764,7 +1800,11 @@ func TestDelegatedUserManagementRespectsGrantAndMembershipBoundaries(t *testing.
 	require.ErrorIs(t, err, privacy.Deny)
 	require.True(t, client.UserProject.Query().Where(userproject.UserIDEQ(member.ID), userproject.ProjectIDEQ(otherProject.ID)).ExistX(setup))
 
-	projects := NewProjectService(ProjectServiceParams{Ent: client})
+	projects := NewProjectService(ProjectServiceParams{
+		CacheConfig: xcache.Config{Mode: xcache.ModeMemory},
+		Ent:         client,
+		UserCache:   NewUserCache(xcache.Config{Mode: xcache.ModeMemory}),
+	})
 	_, err = projects.UpdateProject(managerCtx, otherProject.ID, ent.UpdateProjectInput{ClearUsers: true})
 	require.ErrorIs(t, err, privacy.Deny)
 }
