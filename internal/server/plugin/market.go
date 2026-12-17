@@ -28,6 +28,15 @@ const (
 	marketIndexMaxBytes = 1 << 20
 	marketIndexTTL      = 5 * time.Minute
 	marketFetchTimeout  = 15 * time.Second
+
+	// marketMirrorPrefix is a pass-through mirror for GitHub-hosted market
+	// assets. raw.githubusercontent.com and GitHub release downloads are
+	// intermittently unreachable from some deployment networks, and the
+	// market index URL is deliberately not configurable, so the default
+	// network path routes GitHub fetches through the mirror. The original
+	// URL is kept intact below the prefix; package bytes are still verified
+	// against the index sha256.
+	marketMirrorPrefix = "https://gh-proxy.com/"
 )
 
 // MarketEntry is one compatible plugin from the official index.
@@ -209,6 +218,10 @@ func (m *Manager) marketClient() *http.Client {
 	transport := http.DefaultTransport
 	if base != nil && base.Transport != nil {
 		transport = base.Transport
+	} else {
+		// Injected transports (tests, embedding callers) reach the network as
+		// they were configured; the default path gets the market mirror.
+		transport = &marketMirrorTransport{base: transport}
 	}
 	return &http.Client{
 		Timeout:       marketFetchTimeout,
@@ -217,17 +230,61 @@ func (m *Manager) marketClient() *http.Client {
 	}
 }
 
+// marketMirrorTransport rewrites GitHub-hosted requests to the market mirror
+// before they leave the process. Every other request passes through untouched,
+// and requests that already target the mirror are never rewritten again.
+type marketMirrorTransport struct {
+	base http.RoundTripper
+}
+
+func (t *marketMirrorTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	mirrored := marketMirrorRequestURL(req.URL)
+	if mirrored == req.URL {
+		return t.base.RoundTrip(req)
+	}
+	clone := req.Clone(req.Context())
+	clone.URL = mirrored
+	clone.Host = mirrored.Host
+	return t.base.RoundTrip(clone)
+}
+
+func marketMirrorRequestURL(raw *url.URL) *url.URL {
+	if !githubMarketURL(raw) {
+		return raw
+	}
+	parsed, err := url.Parse(marketMirrorPrefix + raw.String())
+	if err != nil {
+		return raw
+	}
+	return parsed
+}
+
+func marketMirrorURL(raw *url.URL) bool {
+	if raw == nil || raw.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(raw.Hostname(), "."))
+	return host == "gh-proxy.com" || strings.HasSuffix(host, ".gh-proxy.com")
+}
+
 // allowGitHubMarketRedirect follows the Release asset hop from github.com to
-// release-assets.githubusercontent.com. Every other target is refused so a
-// registry URL cannot send the hub to an arbitrary host.
+// release-assets.githubusercontent.com, and hops between the market mirror
+// and GitHub. Every other target is refused so a registry URL cannot send the
+// hub to an arbitrary host.
 func allowGitHubMarketRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) == 0 || len(via) >= 10 {
 		return errors.New("market fetch stopped after 10 redirects")
 	}
-	if !githubMarketURL(via[len(via)-1].URL) || !githubMarketURL(req.URL) {
+	if !marketFetchURL(via[len(via)-1].URL) || !marketFetchURL(req.URL) {
 		return errors.New("market fetch does not follow redirects")
 	}
 	return nil
+}
+
+// marketFetchURL reports whether a redirect hop may be followed during a
+// market fetch: GitHub hosts and the market mirror only.
+func marketFetchURL(raw *url.URL) bool {
+	return githubMarketURL(raw) || marketMirrorURL(raw)
 }
 
 func githubMarketURL(raw *url.URL) bool {

@@ -3,10 +3,12 @@ package plugin
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -536,6 +538,65 @@ func marketIndexPath(t *testing.T) string {
 	parsed, err := url.Parse(MarketIndexURL)
 	require.NoError(t, err)
 	return parsed.Path
+}
+
+func TestMarketMirror(t *testing.T) {
+	t.Run("rewrites github urls only", func(t *testing.T) {
+		release := "https://github.com/looplj/axonhub-plugins/releases/download/day-card/v0.3.1/day-card-0.3.1.axplugin"
+		asset := "https://release-assets.githubusercontent.com/github-production-release-asset/guard.axplugin"
+		cases := []struct {
+			in   string
+			want string
+		}{
+			{MarketIndexURL, marketMirrorPrefix + MarketIndexURL},
+			{release, marketMirrorPrefix + release},
+			{asset, marketMirrorPrefix + asset},
+			{marketPackageURL("guard.axplugin"), marketPackageURL("guard.axplugin")},
+			{marketMirrorPrefix + MarketIndexURL, marketMirrorPrefix + MarketIndexURL},
+		}
+		for _, tc := range cases {
+			parsed, err := url.Parse(tc.in)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, marketMirrorRequestURL(parsed).String())
+		}
+	})
+
+	t.Run("transport rewrites the outgoing request only", func(t *testing.T) {
+		var got string
+		transport := &marketMirrorTransport{base: marketRoundTrip(func(req *http.Request) (*http.Response, error) {
+			got = req.URL.String()
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader("ok")),
+				Request:    req,
+			}, nil
+		})}
+		req, err := http.NewRequestWithContext(pluginCtx(), http.MethodGet, MarketIndexURL, nil)
+		require.NoError(t, err)
+		resp, err := transport.RoundTrip(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Equal(t, marketMirrorPrefix+MarketIndexURL, got)
+		require.Equal(t, MarketIndexURL, req.URL.String())
+	})
+
+	t.Run("redirect guard accepts mirror hops and rejects others", func(t *testing.T) {
+		via := func(raw string) []*http.Request {
+			parsed, err := url.Parse(raw)
+			require.NoError(t, err)
+			return []*http.Request{{URL: parsed}}
+		}
+		target := func(raw string) *http.Request {
+			parsed, err := url.Parse(raw)
+			require.NoError(t, err)
+			return &http.Request{URL: parsed}
+		}
+		from := via(marketMirrorPrefix + MarketIndexURL)
+		require.NoError(t, allowGitHubMarketRedirect(target("https://release-assets.githubusercontent.com/x"), from))
+		require.NoError(t, allowGitHubMarketRedirect(target("https://github.com/looplj/axonhub-plugins/releases/download/v1/x.axplugin"), from))
+		require.Error(t, allowGitHubMarketRedirect(target("https://evil.example.com/x"), from))
+	})
 }
 
 func marketPackageURL(name string) string {
