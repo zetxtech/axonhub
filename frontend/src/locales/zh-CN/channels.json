@@ -190,6 +190,7 @@
   "channels.actions.markErrorResolved": "标记错误已解决",
   "channels.actions.viewModels": "查看模型",
   "channels.actions.testHistory": "测试历史",
+  "channels.actions.fingerprint": "指纹检测",
   "channels.actions.keyManagement": "密钥管理",
   "channels.actions.testAPIKeys": "检测密钥 ({{count}})",
   "channels.actions.disabledAPIKeys": "已禁用凭证 ({{count}})",

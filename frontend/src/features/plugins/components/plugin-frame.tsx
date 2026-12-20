@@ -40,6 +40,8 @@ type PluginFrameProps = {
   pluginId: string;
   entry: string;
   title?: string;
+  /** String values handed to the page bridge as init context (e.g. a deep-linked channel id). */
+  context?: Record<string, string>;
   onNavigate?: () => void;
 } & ({ pageKey: string; actionKey?: never } | { pageKey?: never; actionKey: string });
 
@@ -69,6 +71,7 @@ function PluginFrameAttempt({
   entry,
   title,
   onNavigate,
+  context,
   onRetry,
 }: PluginFrameProps & { onRetry: () => void }) {
   const { t, i18n } = useTranslation();
@@ -97,6 +100,7 @@ function PluginFrameAttempt({
   const sessionDataRef = useRef<PluginUISession | null>(null);
   const routerRef = useRef(router);
   const pageKeyRef = useRef(pageKey);
+  const contextRef = useRef<Record<string, string>>(context ?? {});
   const lastThemeRef = useRef<{ theme: 'light' | 'dark'; colorScheme: string } | null>(null);
 
   const resolvedTheme = resolvePluginTheme(theme, prefersDark);
@@ -106,6 +110,7 @@ function PluginFrameAttempt({
   sessionDataRef.current = sessionQuery.data ?? null;
   routerRef.current = router;
   pageKeyRef.current = pageKey;
+  contextRef.current = context ?? {};
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -130,7 +135,7 @@ function PluginFrameAttempt({
       projectId: pluginProjectId(projectRef.current),
       page: pageKeyRef.current ?? null,
       action: actionKey ?? null,
-      context: {},
+      context: { ...contextRef.current },
       panel: null,
       slot: actionKey === undefined ? null : 'app.header.actions',
       config: data?.config ?? {},

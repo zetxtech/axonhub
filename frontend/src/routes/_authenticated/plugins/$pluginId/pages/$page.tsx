@@ -8,14 +8,21 @@ import { usePluginUIEntries } from '@/features/plugins/data/plugin-ui';
 import { useSelectedProjectId } from '@/stores/projectStore';
 
 export const Route = createFileRoute('/_authenticated/plugins/$pluginId/pages/$page')({
+  // ZJUAIM: string search params (channel, model, ...) travel through here and
+  // reach the page bridge as init context, so other screens can deep-link a
+  // plugin page with a preselection.
+  validateSearch: (search: Record<string, unknown>) => search,
   component: PluginPage,
 });
 
 function PluginPage() {
   const { pluginId, page } = Route.useParams();
+  const search = Route.useSearch();
   const { t, i18n } = useTranslation();
   const projectId = useSelectedProjectId();
   const { data, isPending, isError, refetch } = usePluginUIEntries();
+
+  const context = Object.fromEntries(Object.entries(search).filter(([, value]) => typeof value === 'string')) as Record<string, string>;
 
   if (isPending && !data) {
     return (
@@ -49,7 +56,7 @@ function PluginPage() {
 
   return (
     <Main fixed className='p-0'>
-      <PluginFrame key={`${i18n.language}:${projectId ?? ''}`} pluginId={match.pluginID} pageKey={match.key} entry={match.entry} />
+      <PluginFrame key={`${i18n.language}:${projectId ?? ''}`} pluginId={match.pluginID} pageKey={match.key} entry={match.entry} context={context} />
     </Main>
   );
 }

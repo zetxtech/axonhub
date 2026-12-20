@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, memo, useRef, useEffect } from 'react';
 import { format } from 'date-fns';
 import { DotsHorizontalIcon } from '@radix-ui/react-icons';
+import { useNavigate } from '@tanstack/react-router';
 import { ColumnDef, Row, Table } from '@tanstack/react-table';
 import {
   IconPlayerPlay,
@@ -24,6 +25,7 @@ import {
   IconHistory,
   IconPlugConnected,
   IconClockPlay,
+  IconFingerprint,
 } from '@tabler/icons-react';
 import { Google } from '@lobehub/icons';
 import { useTranslation } from 'react-i18next';
@@ -156,6 +158,7 @@ const ActionCell = memo(({ row }: { row: Row<Channel> }) => {
   const { setOpen, setCurrentRow } = useChannels();
   const { channelPermissions } = usePermissions();
   const testChannel = useTestChannel();
+  const navigate = useNavigate();
   const isArchived = channel.status === 'archived';
   const hasError = channel.errorMessage != null;
   const hasDisabledAPIKeys = channelPermissions.canWrite && (channel.disabledAPIKeys?.length ?? 0) > 0;
@@ -176,6 +179,16 @@ const ActionCell = memo(({ row }: { row: Row<Channel> }) => {
     setCurrentRow(channel);
     setOpen('edit');
   }, [channel, setCurrentRow, setOpen]);
+
+  // Opens the channel fingerprint plugin page with this row's channel (and its
+  // default test model) preselected through the plugin init context.
+  const handleFingerprint = useCallback(() => {
+    void navigate({
+      to: '/plugins/$pluginId/pages/$page',
+      params: { pluginId: 'zjuaim.channel-fingerprint', page: 'fingerprint' },
+      search: channel.defaultTestModel ? { channel: channel.id, model: channel.defaultTestModel } : { channel: channel.id },
+    });
+  }, [navigate, channel.id, channel.defaultTestModel]);
 
   return (
     <div className='flex items-center justify-center gap-1'>
@@ -204,6 +217,10 @@ const ActionCell = memo(({ row }: { row: Row<Channel> }) => {
           >
             <IconHistory size={16} className='mr-2' />
             {t('channels.actions.testHistory')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={handleFingerprint}>
+            <IconFingerprint size={16} className='mr-2' />
+            {t('channels.actions.fingerprint')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
 

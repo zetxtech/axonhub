@@ -190,6 +190,7 @@
   "channels.actions.markErrorResolved": "Mark Error as Resolved",
   "channels.actions.viewModels": "View Models",
   "channels.actions.testHistory": "Test History",
+  "channels.actions.fingerprint": "Fingerprint detection",
   "channels.actions.keyManagement": "Key Management",
   "channels.actions.testAPIKeys": "Test API Keys ({{count}})",
   "channels.actions.disabledAPIKeys": "Disabled credentials ({{count}})",
