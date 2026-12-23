@@ -34,10 +34,11 @@ const maxGeneratedImageBytes = 64 << 20
 // DataStorage. It implements plugin.ImageGenerator; the plugin runtime never
 // links this layer.
 type PluginImageGenerator struct {
-	orchestrator *orchestrator.ChatCompletionOrchestrator
-	storages     *biz.DataStorageService
-	system       *biz.SystemService
-	publicURL    string
+	orchestrator     *orchestrator.ChatCompletionOrchestrator
+	editOrchestrator *orchestrator.ChatCompletionOrchestrator
+	storages         *biz.DataStorageService
+	system           *biz.SystemService
+	publicURL        string
 }
 
 // NewPluginImageGenerator builds the generator from the already-configured image
@@ -56,6 +57,9 @@ func NewPluginImageGenerator(
 	if handlers != nil && handlers.ImageGenerationHandlers != nil {
 		generator.orchestrator = handlers.ImageGenerationHandlers.ChatCompletionOrchestrator
 	}
+	if handlers != nil && handlers.ImageEditHandlers != nil {
+		generator.editOrchestrator = handlers.ImageEditHandlers.ChatCompletionOrchestrator
+	}
 	return generator
 }
 
@@ -71,6 +75,10 @@ func (g *PluginImageGenerator) GenerateImages(ctx context.Context, req plugin.Im
 		return nil, errors.New("model and prompt are required")
 	}
 
+	orchestrator := g.orchestrator
+	path := "/v1/images/generations"
+	apiFormat := llm.APIFormatOpenAIImageGeneration.String()
+
 	body := map[string]any{"model": req.Model, "prompt": req.Prompt, "n": 1}
 	if req.Size != "" {
 		body["size"] = req.Size
@@ -81,6 +89,23 @@ func (g *PluginImageGenerator) GenerateImages(ctx context.Context, req plugin.Im
 	if req.OutputFormat != "" {
 		body["output_format"] = req.OutputFormat
 	}
+
+	// A source image turns the call into an edit: the upstream runs the same
+	// model on the given image instead of generating from scratch.
+	if image := strings.TrimSpace(req.Image); image != "" {
+		if g.editOrchestrator == nil {
+			return nil, errors.New("image editing is unavailable")
+		}
+		dataURL, err := g.sourceImageDataURL(ctx, image)
+		if err != nil {
+			return nil, err
+		}
+		orchestrator = g.editOrchestrator
+		path = "/v1/images/edits"
+		apiFormat = llm.APIFormatOpenAIImageEdit.String()
+		body["images"] = []map[string]any{{"image_url": dataURL}}
+	}
+
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("encode image request: %w", err)
@@ -88,14 +113,14 @@ func (g *PluginImageGenerator) GenerateImages(ctx context.Context, req plugin.Im
 
 	httpReq := &httpclient.Request{
 		Method:      http.MethodPost,
-		Path:        "/v1/images/generations",
+		Path:        path,
 		Headers:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:        payload,
 		RequestType: llm.RequestTypeImage.String(),
-		APIFormat:   llm.APIFormatOpenAIImageGeneration.String(),
+		APIFormat:   apiFormat,
 	}
 
-	result, err := g.orchestrator.Process(ctx, httpReq)
+	result, err := orchestrator.Process(ctx, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("image generation failed: %w", err)
 	}
@@ -179,6 +204,77 @@ func (g *PluginImageGenerator) resolveStorage(ctx context.Context, storageID int
 		return nil, fmt.Errorf("data storage %d is a database storage; image storage requires a file-based storage (s3, fs, gcs or webdav)", ds.ID)
 	}
 	return ds, nil
+}
+
+// sourceImageDataURL turns a plugin-supplied source image reference into a data
+// URL the Images API accepts. Media links are read straight from their
+// DataStorage (no network round trip), and http(s) URLs are downloaded under
+// SSRF protection.
+func (g *PluginImageGenerator) sourceImageDataURL(ctx context.Context, reference string) (string, error) {
+	ref := strings.TrimSpace(reference)
+	if ref == "" {
+		return "", errors.New("source image is empty")
+	}
+	if strings.HasPrefix(ref, "data:") {
+		return ref, nil
+	}
+
+	if token := mediaTokenFromReference(ref); token != "" {
+		secret, err := authz.RunWithSystemBypass(ctx, "plugin-image-secret", func(bypass context.Context) (string, error) {
+			return g.system.SecretKey(bypass)
+		})
+		if err != nil {
+			return "", fmt.Errorf("media secret is unavailable: %w", err)
+		}
+		storageID, key, err := media.ParseToken(secret, token)
+		if err != nil {
+			return "", fmt.Errorf("source image link is invalid: %w", err)
+		}
+		ds, err := g.storages.GetDataStorageByID(ctx, storageID)
+		if err != nil {
+			return "", fmt.Errorf("source image storage %d is not available: %w", storageID, err)
+		}
+		data, err := g.storages.LoadData(ctx, ds, key)
+		if err != nil {
+			return "", fmt.Errorf("load source image: %w", err)
+		}
+		if len(data) == 0 {
+			return "", errors.New("source image is empty")
+		}
+		if len(data) > maxGeneratedImageBytes {
+			return "", errors.New("source image is too large")
+		}
+		return encodeImageDataURL(data), nil
+	}
+
+	if strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
+		data, err := g.downloadImage(ctx, ref)
+		if err != nil {
+			return "", err
+		}
+		return encodeImageDataURL(data), nil
+	}
+
+	return "", fmt.Errorf("unsupported source image reference")
+}
+
+// mediaTokenFromReference extracts the token from one of the host's own media
+// links, wherever it appears in the reference.
+func mediaTokenFromReference(reference string) string {
+	idx := strings.Index(reference, "/media/")
+	if idx < 0 {
+		return ""
+	}
+	token := reference[idx+len("/media/"):]
+	if cut := strings.IndexAny(token, "?#"); cut >= 0 {
+		token = token[:cut]
+	}
+	return strings.Trim(token, "/")
+}
+
+// encodeImageDataURL wraps image bytes as a data URL.
+func encodeImageDataURL(data []byte) string {
+	return "data:" + http.DetectContentType(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
 // imageBytes materializes one image as bytes. Providers that return b64_json are

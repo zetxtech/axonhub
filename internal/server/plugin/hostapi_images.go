@@ -17,12 +17,17 @@ const permImages = "images"
 // OpenAI-compatible Images API accepts are carried; the host applies the normal
 // channel routing, quota accounting and billing. StorageID selects the
 // DataStorage to write into; zero uses the system default storage.
+//
+// Image optionally names a source image. When it is set the host runs an image
+// edit (POST /v1/images/edits) on that image instead of a plain generation; the
+// source may be one of the host's own media links or a data URL.
 type ImageGenerateRequest struct {
 	Model        string
 	Prompt       string
 	Size         string
 	Quality      string
 	OutputFormat string
+	Image        string
 	StorageID    int
 }
 
@@ -140,6 +145,10 @@ func (h *hostCall) imagesGenerate(_ *moejs.Realm, _ moejs.Value, args []moejs.Va
 	if err != nil {
 		return moejs.Undefined(), err
 	}
+	image, err := h.optionString(opts, "image")
+	if err != nil {
+		return moejs.Undefined(), err
+	}
 	storageID, err := h.optionWhole(opts, "storageId")
 	if err != nil {
 		return moejs.Undefined(), err
@@ -154,6 +163,7 @@ func (h *hostCall) imagesGenerate(_ *moejs.Realm, _ moejs.Value, args []moejs.Va
 		Size:         strings.TrimSpace(size),
 		Quality:      strings.TrimSpace(quality),
 		OutputFormat: strings.TrimSpace(outputFormat),
+		Image:        strings.TrimSpace(image),
 		StorageID:    storageID,
 	})
 	if err != nil {
