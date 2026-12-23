@@ -1,0 +1,88 @@
+services:
+  axonhub:
+    image: looplj/axonhub:v1.0.0-rc.6-zjuaim1
+    container_name: axonhub
+    restart: unless-stopped
+    depends_on:
+      postgresql-axonhub:
+        condition: service_healthy
+      redis-axonhub:
+        condition: service_healthy
+    environment:
+      AXONHUB_DB_DIALECT: postgres
+      AXONHUB_DB_DSN: postgres://axonhub:${AXONHUB_DB_PASSWORD}@postgresql-axonhub:5432/axonhub?sslmode=disable
+      AXONHUB_CACHE_MODE: two-level
+      AXONHUB_CACHE_REDIS_URL: redis://redis-axonhub:6379/0
+      AXONHUB_GC_VACUUM_ENABLED: "true"
+      AXONHUB_SERVER_SSE_KEEP_ALIVE_ENABLED: "true"
+      AXONHUB_SERVER_SSE_KEEP_ALIVE_INTERVAL: "15s"
+    volumes:
+      - ./config.yml:/app/config.yml:ro
+      - ./data:/data
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: web
+      traefik.http.routers.axonhub.rule: "Host(`aiapi.zjuaim.com`)"
+      traefik.http.services.axonhub.loadbalancer.server.port: "8090"
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --no-verbose
+        - --tries=1
+        - --spider
+        - http://localhost:8090/health
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - default
+      - web
+
+  postgresql-axonhub:
+    image: postgres:16-alpine
+    container_name: postgresql-axonhub
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: axonhub
+      POSTGRES_USER: axonhub
+      POSTGRES_PASSWORD: ${AXONHUB_DB_PASSWORD}
+    volumes:
+      - ./postgresql-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U axonhub -d axonhub
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - default
+
+  redis-axonhub:
+    image: redis:7-alpine
+    container_name: redis-axonhub
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+    volumes:
+      - ./redis-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - default
+
+networks:
+  default:
+    name: axonhub-internal
+  web:
+    external: true

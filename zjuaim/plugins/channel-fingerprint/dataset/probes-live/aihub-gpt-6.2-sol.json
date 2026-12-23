@@ -1,0 +1,1 @@
+{"channel":"AIHub Gpt 0.1","base_url":"https://aihub.dog/v1","model":"gpt-6.2-sol","observed_deltas":{"S1":128,"S2":170,"S3":58},"baseline_prompt_tokens":11,"best_match":"openai-o200k (L1=0)","captured_at":"2026-12-17","source":"plugin run + Go goprobe"}

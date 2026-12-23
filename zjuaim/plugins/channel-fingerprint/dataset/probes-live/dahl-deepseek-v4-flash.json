@@ -1,0 +1,1 @@
+{"channel":"Dahl","base_url":"https://inference.dahl.global/v1","model":"deepseek-ai/DeepSeek-V4-Flash-0731","observed_deltas":{"S1":94,"S2":170,"S3":81},"baseline_prompt_tokens":88,"best_match":"deepseek (L1=0)","captured_at":"2026-12-17","source":"plugin run + Go goprobe"}

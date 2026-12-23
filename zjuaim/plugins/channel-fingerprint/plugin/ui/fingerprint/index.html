@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>渠道指纹检测</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main>
+      <header class="masthead">
+        <svg class="mark" viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+          <rect width="36" height="36" rx="9" fill="currentColor" opacity="0.08"></rect>
+          <path d="M9 24c1.7-6 4.3-9 7.5-9s3.5 6 5.5 6 2.8-2.2 5-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>
+          <circle cx="9" cy="24" r="2.2" fill="currentColor"></circle>
+          <circle cx="27" cy="14" r="2.2" fill="currentColor"></circle>
+        </svg>
+        <div>
+          <h1>渠道指纹检测</h1>
+          <p class="lead">对所选渠道发送探针，组合本地分词器指纹、Dubias 数字指纹与 Veridrop 协议检测，给出带证据的真伪判定。</p>
+        </div>
+      </header>
+
+      <section class="card" id="control-card">
+        <h2>探测设置</h2>
+        <div class="form-grid">
+          <label class="field">
+            渠道
+            <select id="channel-select">
+              <option value="">加载中…</option>
+            </select>
+          </label>
+          <label class="field">
+            探测模型
+            <input id="model-input" type="text" list="model-list" placeholder="从渠道模型中选择，或直接填写模型 ID" autocomplete="off">
+            <datalist id="model-list"></datalist>
+            <span class="hint" id="model-hint"></span>
+          </label>
+          <label class="field full">
+            密钥（可留空）
+            <input id="key-input" type="password" placeholder="留空则使用该渠道已保存的第一把密钥" autocomplete="off">
+            <span class="hint">仅在本次探测中临时使用；服务器引擎（Dubias / Veridrop）会用它向上游发送探针，不会写入任何记录。</span>
+          </label>
+          <label class="field full">
+            附加请求头（可留空）
+            <textarea id="headers-input" rows="2" placeholder="每行一个，例如：User-Agent: OpenCode/1.0"></textarea>
+          </label>
+        </div>
+
+        <h2 style="margin-top: 18px">检测引擎</h2>
+        <div class="checks">
+          <label><input type="checkbox" id="engine-local" checked> 本地快检 <span class="hint">免费 · 约 10–30 秒</span></label>
+          <label><input type="checkbox" id="engine-dubias" checked> Dubias 数字指纹 <span class="hint">约 30–120 秒 · 生成费用极小</span></label>
+          <label><input type="checkbox" id="engine-veridrop"> Veridrop 协议检测 <span class="hint">30–75 秒 · 成本约 $0.05–0.5，由渠道 Key 支付</span></label>
+        </div>
+        <div class="checks" id="local-detail" style="margin-top: 8px">
+          <span class="hint" style="align-self: center">本地快检明细</span>
+          <label><input type="checkbox" id="chk-tokenizer" checked> 分词器指纹</label>
+          <label><input type="checkbox" id="chk-structure" checked> 接口与结构</label>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="primary" id="run-button">开始探测</button>
+          <span class="status-line" id="run-status"></span>
+        </div>
+      </section>
+
+      <section class="card hidden" id="progress-card">
+        <h2>探测进度</h2>
+        <ul class="steps" id="steps"></ul>
+      </section>
+
+      <section class="card hidden" id="report-card">
+        <h2 id="report-title">探测报告</h2>
+        <div class="verdict" id="verdict">
+          <span class="badge" id="verdict-badge"></span>
+          <span class="status-line" id="verdict-summary"></span>
+        </div>
+        <div class="engine-chips" id="engine-chips"></div>
+        <ul class="evidence" id="evidence-list"></ul>
+        <div id="dubias-block"></div>
+        <div id="veridrop-block"></div>
+        <div class="samples" id="samples"></div>
+        <div class="actions">
+          <button type="button" class="secondary" id="copy-button">复制报告</button>
+          <span class="status-line" id="copy-status"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>历史记录</h2>
+        <p class="empty hidden" id="history-empty">还没有探测记录。运行一次探测后会保存在这里。</p>
+        <ul class="history" id="history-list"></ul>
+      </section>
+
+      <footer class="disclaimer">
+        指纹检测属于概率性证据，不是决定性结论：上游可能改写请求、伪报用量或使用未收录的词表。Dubias 排名是参考库内的闭集排序，Veridrop 分数面向协议与行为合规。报告应结合价格、延迟与人工抽样综合判断。
+      </footer>
+    </main>
+    <!-- ui/fingerprint/index.html is two levels below the package root. -->
+    <script crossorigin="anonymous" src="../../_axonhub/bridge.js"></script>
+    <script type="module" crossorigin="anonymous" src="./app.js"></script>
+  </body>
+</html>

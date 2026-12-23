@@ -1,0 +1,1 @@
+{"channel":"Nvidia","base_url":"https://integrate.api.nvidia.com/v1","model":"nvidia/nemotron-3.5-bolt-e4b","observed_deltas":{"S1":105,"S2":108,"S3":48},"baseline_prompt_tokens":14,"best_match":"unknown tokenizer (nearest qwen L1=75; NVIDIA 自研词表)","captured_at":"2026-12-17","source":"Go goprobe"}

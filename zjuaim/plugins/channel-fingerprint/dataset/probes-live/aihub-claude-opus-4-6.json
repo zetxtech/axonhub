@@ -1,0 +1,1 @@
+{"channel":"AIHub Claude 0.85","base_url":"https://aihub.dog/v1","model":"claude-opus-4-6","observed_deltas":{"S1":291,"S2":398,"S3":197},"baseline_prompt_tokens":20,"best_match":"unknown tokenizer (nearest mistral L1=300); response id msg_01... (Anthropic style)","captured_at":"2026-12-17","source":"plugin run + Go goprobe"}

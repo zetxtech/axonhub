@@ -1,0 +1,229 @@
+/* 复用宿主注入的设计令牌（bridge.js 会把它们内联写到 documentElement）。
+   不要自定义与宿主同名的变量：内联样式优先级更高，会被覆盖成浅色。 */
+
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px clamp(16px, 4vw, 40px) 48px;
+  background: var(--background, #f6f7f9);
+  color: var(--foreground, #1c1f24);
+  font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.page {
+  max-width: 940px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.sub {
+  margin: 4px 0 0;
+  max-width: 72ch;
+  color: var(--muted-foreground, #5c6470);
+}
+
+.card {
+  background: var(--card, #ffffff);
+  border: 1px solid var(--border, #e3e6eb);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-sm);
+  padding: 18px 20px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+
+.span-2 {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 550;
+}
+
+label.full {
+  margin-top: 14px;
+}
+
+label > span {
+  font-size: 13px;
+}
+
+.hint {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted-foreground, #5c6470);
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--input, #d4d9e0);
+  border-radius: 8px;
+  background: var(--background, #ffffff);
+  color: inherit;
+  font: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-foreground, #5c6470);
+  opacity: 1;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 64px;
+  font-size: 13px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ring, #7aa7ff);
+  outline-offset: 1px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 9px;
+}
+
+button.primary {
+  padding: 9px 18px;
+  border: none;
+  background: var(--primary, #1c1f24);
+  color: var(--primary-foreground, #ffffff);
+  font-weight: 600;
+}
+
+button.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.ghost {
+  padding: 7px 14px;
+  border: 1px solid var(--border, #d4d9e0);
+  background: transparent;
+  color: inherit;
+}
+
+button.ghost:hover {
+  background: var(--muted, #f2f4f7);
+}
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary, #1c1f24);
+}
+
+button.link:hover {
+  text-decoration: underline;
+}
+
+button.link.danger {
+  color: var(--destructive, #c8342a);
+}
+
+.status {
+  font-size: 13px;
+  color: var(--muted-foreground, #5c6470);
+}
+
+.status[data-kind="ok"] {
+  color: var(--primary, #1c1f24);
+}
+
+.status[data-kind="error"] {
+  color: var(--destructive, #c8342a);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border, #e3e6eb);
+}
+
+th {
+  color: var(--muted-foreground, #5c6470);
+  font-weight: 550;
+}
+
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.row-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.empty {
+  margin: 0;
+  color: var(--muted-foreground, #5c6470);
+}

@@ -182,3 +182,8 @@ docs/superpowers/**
 superpowers/
 superpowers/**
 build/**
+
+# ZJUAIM local build outputs and packed plugins
+zjuaim/plugins/*/dist/
+zjuaim/build/.build/
+zjuaim/build/axonhub

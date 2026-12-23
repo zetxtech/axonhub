@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "zjuaim.image-agent",
+  "name": "生图助手",
+  "version": "0.3.0",
+  "description": "把自定义模型绑定到一个带内嵌生图工具的 agent：命中自定义模型名的对话请求会被改写到真实对话模型并注入 generate_image 工具，模型调用工具时由网关生图、以 markdown 图片链接返回（尺寸/画质由模型的工具调用给出）。图片链接经由 AxonHub /media 302 跳转到存储对象。",
+  "axonhubVersion": "^1.0.0",
+  "pluginApiVersion": 1,
+  "permissions": [
+    "images",
+    "read_data_storages"
+  ],
+  "hooks": {
+    "request": {
+      "enabled": true,
+      "requestTypes": [
+        "chat"
+      ]
+    },
+    "response": true,
+    "streamChunk": [
+      "content",
+      "tool_call",
+      "finish"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "title": "自定义模型名（默认 agent）",
+        "description": "客户端请求这个模型名时走内置 agent。页面里还能添加更多 agent。",
+        "default": "zjuaim-image-agent"
+      },
+      "chatModel": {
+        "type": "string",
+        "title": "默认 agent 的对话模型",
+        "description": "实际用于理解意图和对话的模型，例如 gpt-5-mini。"
+      },
+      "imageModel": {
+        "type": "string",
+        "title": "默认 agent 的生图模型",
+        "description": "用于生成图片的模型，例如 gpt-image-1。"
+      },
+      "imageSize": {
+        "type": "string",
+        "title": "默认图片尺寸",
+        "description": "模型调用生图工具未指定尺寸时使用的默认值。内置默认 1024x1024。",
+        "default": "1024x1024"
+      },
+      "storageId": {
+        "type": "integer",
+        "title": "生图存储 ID",
+        "description": "图片写入哪个数据存储（必须是文件型，如 S3；在插件页的存储列表里选，填数字 ID）。留空/0 使用系统默认存储。",
+        "minimum": 1
+      },
+      "systemPrompt": {
+        "type": "string",
+        "title": "系统提示词",
+        "description": "留空使用内置提示词：要求模型需要出图时调用 generate_image 工具。"
+      },
+      "publicBaseURL": {
+        "type": "string",
+        "title": "外网基地址（可选）",
+        "description": "当 AxonHub 未配置 server.public_url 时，用它把 /media 链接拼成绝对地址，例如 https://aiapi.zjuaim.com。"
+      }
+    }
+  },
+  "ui": {
+    "pages": [
+      {
+        "key": "agents",
+        "entry": "ui/agents/index.html",
+        "title": {
+          "en": "Image agents",
+          "zh-CN": "生图助手"
+        }
+      }
+    ]
+  }
+}

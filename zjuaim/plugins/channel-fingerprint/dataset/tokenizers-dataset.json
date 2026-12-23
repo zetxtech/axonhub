@@ -1,0 +1,92 @@
+{
+  "baseline": "Reply with exactly: OK",
+  "probes": [
+    {
+      "key": "S1",
+      "text": "在模型指纹检测的实际工作中，我们需要构造足够长、语义无关但字符分布自然的语料，使得不同词表在并合规则上的差异被充分放大。浙江大学智能创新药物研究院部署的网关承担着多供应商聚合、协议转换与负载均衡的职责，检测插件通过比较两段文本的提示词计数差值来估计上游实际使用的分词器家族。如果声称的模型与实际后端不一致，计数差值通常会更接近后者。"
+    },
+    {
+      "key": "S2",
+      "text": "👨‍👩‍👧‍👦👩‍❤️‍💋‍👨🧑🏽‍🚀🏳️‍🌈🇨🇳🇺🇸🇯🇵🇩🇪🇫🇷🇮🇳🇧🇷🇷🇺🇰🇷🇬🇧🇪🇸🇲🇽🇮🇹🇳🇱🇸🇦 1️⃣2️⃣3️⃣4️⃣5️⃣ ✅❌⭕❗❓♻️✳️✴️〰️〽️©️®️™️🈚️🈲️㊙️🈴🈵🈹🈶🈯🉐㊗️"
+    },
+    {
+      "key": "S3",
+      "text": "الحمد لله رب العالمين שלום עולם नमस्ते दुनिया สวัสดีชาวโลก မင်္ဂလာပါကမ္ဘာလောက Γειά σου Κόσμε Привет мир Здравей свят Γεια σου κόσμε 안녕하세요 세계 こんにちは世界"
+    }
+  ],
+  "families": [
+    {
+      "id": "openai-o200k",
+      "label": "OpenAI o200k 词表（GPT-4o/4.1/5 等现代 GPT）",
+      "source": "tiktoken o200k_base",
+      "expected": [
+        128,
+        170,
+        58
+      ]
+    },
+    {
+      "id": "openai-cl100k",
+      "label": "OpenAI cl100k 词表（GPT-3.5/GPT-4 旧版）",
+      "source": "tiktoken cl100k_base",
+      "expected": [
+        197,
+        238,
+        138
+      ]
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek（V3/V4 系）",
+      "source": "deepseek-ai/DeepSeek-V3",
+      "expected": [
+        94,
+        170,
+        81
+      ]
+    },
+    {
+      "id": "qwen",
+      "label": "Qwen（通义千问 2.5/3 系）",
+      "source": "Qwen/Qwen3",
+      "expected": [
+        107,
+        129,
+        100
+      ]
+    },
+    {
+      "id": "glm",
+      "label": "GLM（智谱 4/4.5/5 系）",
+      "source": "zai-org/GLM-4.5",
+      "expected": [
+        100,
+        230,
+        112
+      ]
+    },
+    {
+      "id": "llama3",
+      "label": "Llama 3.x / Nemotron 系",
+      "source": "Meta-Llama-3.1",
+      "expected": [
+        137,
+        229,
+        97
+      ]
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral（v1/v3 系）",
+      "source": "Mistral-7B-v0.3",
+      "expected": [
+        173,
+        265,
+        148
+      ]
+    }
+  ],
+  "matchThreshold": 25,
+  "unknownThreshold": 55,
+  "generatedFrom": "dataset/build_dataset.py"
+}

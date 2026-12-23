@@ -1,0 +1,57 @@
+name: upstream-drift
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: upstream-drift
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rebase-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rebase our commits onto the newest upstream tag
+        shell: bash
+        run: |
+          set -uo pipefail
+          git remote add upstream https://github.com/looplj/axonhub.git
+          git fetch --depth=1 --no-tags upstream 'refs/tags/*:refs/tags/upstream/*'
+          latest=$(git tag -l 'upstream/v*' | sort -V | tail -1)
+          base=$(git rev-list --max-parents=0 HEAD)
+          {
+            echo "### upstream drift probe"
+            echo ""
+            echo "- our commits: \`git rev-list --count ${base}..HEAD\`"
+            echo "- upstream import base: \`${base}\`"
+            echo "- newest upstream tag: \`${latest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$latest" ]; then
+            echo "no upstream tags found" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          git -c user.name=ci -c user.email=ci@local checkout -q -b drift
+          if git -c user.name=ci -c user.email=ci@local rebase --onto "$latest" "$base" >/tmp/rebase.log 2>&1; then
+            echo "- rebase: **clean**" >> "$GITHUB_STEP_SUMMARY"
+            echo "clean rebase onto ${latest}"
+          else
+            {
+              echo "- rebase: **conflicts**"
+              echo ""
+              echo "```"
+              git diff --name-only --diff-filter=U
+              echo "```"
+              tail -30 /tmp/rebase.log
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "rebase onto ${latest} conflicted"
+            exit 1
+          fi

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>生图助手</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="head">
+        <div>
+          <h1>生图助手</h1>
+          <p class="sub">
+            定义自定义模型，把它绑定到一个带内嵌生图工具的 agent。客户端用这个模型名发起对话，
+            模型需要出图时会调用生图工具，网关把图片以 markdown 链接返回。
+          </p>
+        </div>
+        <button id="reload" class="ghost" type="button">刷新</button>
+      </header>
+
+      <section class="card">
+        <h2 id="form-title">新增 agent</h2>
+        <form id="form" autocomplete="off">
+          <div class="grid">
+            <label>
+              <span>自定义模型名</span>
+              <input id="model" name="model" required placeholder="例如 agent.gpt-image-2" />
+            </label>
+            <label>
+              <span>对话模型</span>
+              <input id="chatModel" name="chatModel" required placeholder="例如 gpt-6.2-sol" />
+            </label>
+            <label>
+              <span>生图模型</span>
+              <input id="imageModel" name="imageModel" required placeholder="例如 gpt-image-2" />
+            </label>
+            <label>
+              <span>默认图片尺寸</span>
+              <input id="imageSize" name="imageSize" placeholder="1024x1024" />
+            </label>
+            <label class="span-2">
+              <span>生图存储</span>
+              <select id="storageId" name="storageId">
+                <option value="">系统默认存储</option>
+              </select>
+              <small id="storage-hint" class="hint"></small>
+            </label>
+          </div>
+          <label class="full">
+            <span>系统提示词（留空使用内置）</span>
+            <textarea id="systemPrompt" name="systemPrompt" rows="8" placeholder="你是生图助手。&#10;- 用户想生成、绘制或修改图片时，调用 generate_image 工具，把画面描述写进 prompt。&#10;- 尽可能给出 size 和 quality：size 只填宽x高数字（竖版 1024x1536、横版 1536x1024、方图 1024x1024），&#10;  不要带「竖版」这类文字；用户要求高清、精细、可印刷时，quality 用 high，普通用 medium。&#10;- 其他情况正常对话，不要调用工具。&#10;- 调用工具后不要再重复描述图片内容。"></textarea>
+          </label>
+          <div class="actions">
+            <button id="save" class="primary" type="submit">保存</button>
+            <button id="cancel" class="ghost" type="button" hidden>取消编辑</button>
+            <span id="status" class="status" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>已定义的 agent</h2>
+        <p id="empty" class="empty" hidden>还没有 agent。用上面的表单添加一个。</p>
+        <table id="table" hidden>
+          <thead>
+            <tr>
+              <th>自定义模型</th>
+              <th>对话模型</th>
+              <th>生图模型</th>
+              <th>默认尺寸</th>
+              <th>存储</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+    </main>
+    <script crossorigin="anonymous" src="../../_axonhub/bridge.js"></script>
+    <script type="module" crossorigin="anonymous" src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "zjuaim.channel-fingerprint",
+  "name": "渠道指纹检测",
+  "version": "0.3.2",
+  "description": "一键探测渠道+模型的真伪：本地客观快检（分词器指纹、函数调用、结构化输出、流式/计费/协议字段等），并可调用服务器侧引擎做 Dubias 数字指纹（83 模型参考库）与 Veridrop 协议检测，输出带证据的判定报告。",
+  "axonhubVersion": "^1.0.0",
+  "pluginApiVersion": 1,
+  "permissions": [
+    "read_channels",
+    "write_channels"
+  ],
+  "network": [
+    {
+      "regex": "^https://.+$"
+    }
+  ],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "tokenizerProbe": {
+        "type": "boolean",
+        "title": "本地：分词器指纹",
+        "description": "发送 3 段无语义语料，比较上游回报的提示词计数差值，估计真实分词器家族。",
+        "default": true
+      },
+      "structureProbe": {
+        "type": "boolean",
+        "title": "本地：接口与结构探针",
+        "description": "检查 logprobs 支持、/models 列表、错误文案与流式结构。",
+        "default": true
+      },
+      "dubiasURL": {
+        "type": "string",
+        "title": "Dubias 引擎地址",
+        "description": "服务器侧数字指纹引擎（lmfpd-sdk）。留空使用默认自托管服务。",
+        "default": "https://aiapi.zjuaim.com/fp-dubias"
+      },
+      "veridropURL": {
+        "type": "string",
+        "title": "Veridrop 引擎地址",
+        "description": "服务器侧协议检测引擎（mintpop-veridrop）。留空使用默认自托管服务。",
+        "default": "https://aiapi.zjuaim.com/fp-veridrop"
+      },
+      "extraHeaders": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "附加请求头",
+        "description": "每行一个 Name: value，附加到全部探测请求（上游要求特定客户端标识时使用）。",
+        "default": []
+      }
+    }
+  },
+  "ui": {
+    "pages": [
+      {
+        "key": "fingerprint",
+        "entry": "ui/fingerprint/index.html",
+        "title": {
+          "en": "Channel fingerprint",
+          "zh-CN": "渠道指纹检测"
+        }
+      }
+    ]
+  }
+}
