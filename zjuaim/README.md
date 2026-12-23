@@ -54,6 +54,28 @@ go -C cmd/pack-plugin run . "$PWD/zjuaim/plugins/image-agent/plugin" \
   -o "$PWD/zjuaim/plugins/image-agent/dist/zjuaim.image-agent-0.3.0.axplugin"
 ```
 
+## 插件市场
+
+本仓库自带市场索引：`zjuaim/plugins/registry.json`。`internal/server/plugin/market.go` 的
+`MarketIndexURL` 指向它（`raw.githubusercontent.com/zetxtech/axonhub/zj/prod/...`），因此：
+我们的两个插件与上游社区插件一起出现在控制台「插件市场」里，市场安装会下载本仓库
+`zjuaim/plugins/*/dist/` 下的包并按索引里的 sha256 校验。（索引与包都在 GitHub 上，运行时
+自动走 `gh-proxy.com` 镜像。）
+
+发布新版本：
+
+```bash
+go -C cmd/pack-plugin run . "$PWD/zjuaim/plugins/<插件>/plugin" \
+  -o "$PWD/zjuaim/plugins/<插件>/dist/<id>-<新版本>.axplugin"    # 产物入库
+python3 zjuaim/tools/market/sync-registry.py                     # 刷新索引（版本/sha256/URL）
+git add -A zjuaim/plugins && git commit -m "..." && git push     # 推送后市场立即可见
+```
+
+`sync-registry.py` 会把上游社区条目一起并入（默认经 gh-proxy 拉取
+`looplj/axonhub-plugins` 的 registry），所以我们的市场是「上游 + 我们」的超集；上游新增插件由
+`.github/workflows/market-sync.yml` 每周同步（该定时任务只在默认分支上触发，把默认分支设为
+`zj/prod` 后才会自动跑，也可以手动 dispatch）。
+
 ## 推送与上游同步
 
 ```bash

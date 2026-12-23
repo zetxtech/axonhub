@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    {
+      "id": "zjuaim.channel-fingerprint",
+      "name": "渠道指纹检测",
+      "description": "一键探测渠道+模型的真伪：本地客观快检（分词器指纹、函数调用、结构化输出、流式/计费/协议字段等），并可调用服务器侧引擎做 Dubias 数字指纹（83 模型参考库）与 Veridrop 协议检测，输出带证据的判定报告。",
+      "versions": [
+        {
+          "version": "0.3.2",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/zj/prod/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.3.2.axplugin",
+          "sha256": "8a41fe8030f8cfa31f92fab92863100a9b35eeced41fbaf68a36e52564af4483",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "zjuaim.image-agent",
+      "name": "生图助手",
+      "description": "把自定义模型绑定到一个带内嵌生图工具的 agent：命中自定义模型名的对话请求会被改写到真实对话模型并注入 generate_image 工具，模型调用工具时由网关生图、以 markdown 图片链接返回（尺寸/画质由模型的工具调用给出）。图片链接经由 AxonHub /media 302 跳转到存储对象。",
+      "versions": [
+        {
+          "version": "0.3.0",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/zj/prod/zjuaim/plugins/image-agent/dist/zjuaim.image-agent-0.3.0.axplugin",
+          "sha256": "8f9caa06c64dad8540305c88999d8a07d173712998292670c9901fe04e4b20a7",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "local.day-card",
+      "name": "每日用量卡",
+      "description": "移植自 magpie 的每日用量卡。把一天、一周或一个月的用量画成小票，按 API Key、供应商渠道或模型查看费用。数字用服务端聚合，不拉取用量明细。",
+      "versions": [
+        {
+          "version": "0.3.1",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/day-card/v0.3.1/day-card-0.3.1.axplugin",
+          "sha256": "a6c113b1e1e2434734edb648cdd5efea068b24914b78f71fc91157629407607f",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.2.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/day-card/v0.2.0/day-card-0.2.0.axplugin",
+          "sha256": "bd1beaa1ebb3fef5c9fd67d0a5a8d1a35f763d3fcd088ff86f36bdbab8fd7bfb",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.1.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/day-card/v0.1.0/day-card-0.1.0.axplugin",
+          "sha256": "5c7cd366581168bdab831eab7c524b123ac3eed7bae8c0e0f2f2732dcbc3ea55",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "local.jev-guard",
+      "name": "Jev 请求审查",
+      "description": "在请求进入上游模型之前，用 Jev 判断一组可配置的分类。任一分类达到拦截阈值时返回 403，并写入拦截记录。低于阈值的请求继续，不落库。",
+      "versions": [
+        {
+          "version": "0.3.2",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/jev-guard/v0.3.2/jev-guard-0.3.2.axplugin",
+          "sha256": "6a0a54f70010622e7c3255a25463434febf2421c117655043a78c6cfd4ce3e8f",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.3.1",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/jev-guard/v0.3.1/jev-guard-0.3.1.axplugin",
+          "sha256": "d61904bad7d08378061c589e37472e0ad5c6bf942b7d70a0c3c4d9061f7f8f2b",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.3.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/jev-guard/v0.3.0/jev-guard-0.3.0.axplugin",
+          "sha256": "15959484e205848ea10042e6fe455af9a2b0ceb0688abe7f7963e8335fd84b5b",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "local.model-catalog-check",
+      "name": "Model catalog check",
+      "description": "Check configured models and followed reference prices. Signed-in users can view the scope and counts.",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/model-catalog-check/v0.1.0/model-catalog-check-0.1.0.axplugin",
+          "sha256": "6afc598a013387af026e455c684183245a78ad3467f91b96891a42862844e012",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "local.request-live",
+      "name": "实时请求",
+      "description": "实时查看客户端、API 密钥，以及这些请求实际打到的渠道。",
+      "versions": [
+        {
+          "version": "0.4.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/request-live/v0.4.0/request-live-0.4.0.axplugin",
+          "sha256": "140a9621d3179bfc3dba1327dc7071bf58b3c77e1497e7e383c94e9436953a57",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.3.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/request-live/v0.3.0/request-live-0.3.0.axplugin",
+          "sha256": "b02c571582840027b86a951add832c5a1184146754381624d39b39186094ff7b",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.2.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/request-live/v0.2.0/request-live-0.2.0.axplugin",
+          "sha256": "ce03282378c4564f1a86fa58c07867fa2117e7c11f9925f0144a747dfc0bbdbe",
+          "axonhubVersion": "^1.0.0"
+        },
+        {
+          "version": "0.1.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/request-live/v0.1.0/request-live-0.1.0.axplugin",
+          "sha256": "60a92477af8c1c7631aed3b11fe101246ba4f6763feaa46cf04c9a25b45d71fa",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "local.reset-watch",
+      "name": "重置监控",
+      "description": "从顶栏打开 Codex、Antigravity 和 Claude 的额度重置与重置卡。数据来自 AIHOT 的公开日历，完整快照缓存在本插件的 KV 里。",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "url": "https://github.com/looplj/axonhub-plugins/releases/download/reset-watch/v0.1.0/reset-watch-0.1.0.axplugin",
+          "sha256": "dc1902f3fe10b8669b162c77d3c6110b1d124711e8bb3ff0988034787c7da851",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "jinyuliu.bucket-rotate",
+      "name": "载荷存储切桶",
+      "description": "自动读取 AxonHub 已配置的 S3 数据存储，当前默认桶接近阈值（如 Cloudflare R2 免费 10G）时按指定顺序切到下一个桶；历史请求仍从原桶读取，无需迁移。附状态页。",
+      "versions": [
+        {
+          "version": "0.2.0",
+          "url": "https://github.com/jin-yu-liu/axonhub-bucket-rotate/releases/download/v0.2.0/bucket-rotate-0.2.0.axplugin",
+          "sha256": "8bf785f4bc274b33c2278dc7d44e2460b4cd0dae98ba4df4bf8b1c49dcd9a5bd",
+          "axonhubVersion": "^1.0.0"
+        }
+      ]
+    }
+  ]
+}

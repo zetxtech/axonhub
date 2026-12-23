@@ -1,0 +1,40 @@
+name: market-sync
+
+# Keep zjuaim/plugins/registry.json (the market index served to the hub) in sync
+# with the upstream community registry, and fail loudly when a packed plugin
+# under zjuaim/plugins/*/dist is not listed yet.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: market-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the scheduled trigger runs on the repository default branch, so pin
+          # the branch that actually serves the market index
+          ref: zj/prod
+
+      - name: Regenerate the market registry
+        run: python3 zjuaim/tools/market/sync-registry.py
+
+      - name: Commit when it changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- zjuaim/plugins/registry.json; then
+            echo "registry is already up to date"
+            exit 0
+          fi
+          git -c user.name=market-sync -c user.email=market-sync@users.noreply.github.com \
+            commit -q -m "Sync the plugin market registry" -- zjuaim/plugins/registry.json
+          git push

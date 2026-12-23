@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	// MarketIndexURL is the only plugin market index. It is not configurable.
-	// The axonhub-plugins repository publishes the index independently of AxonHub releases.
-	MarketIndexURL = "https://raw.githubusercontent.com/looplj/axonhub-plugins/main/registry.json"
+	// MarketIndexURL is the only plugin market index. This fork serves its own
+	// registry (zjuaim/plugins/registry.json) so the ZJUAIM plugins are offered
+	// next to the upstream community entries, which the registry mirrors.
+	// zjuaim/tools/market/sync-registry.py regenerates it.
+	MarketIndexURL = "https://raw.githubusercontent.com/zetxtech/axonhub/zj/prod/zjuaim/plugins/registry.json"
 
 	marketIndexMaxBytes = 1 << 20
 	marketIndexTTL      = 5 * time.Minute
@@ -31,8 +33,7 @@ const (
 
 	// marketMirrorPrefix is a pass-through mirror for GitHub-hosted market
 	// assets. raw.githubusercontent.com and GitHub release downloads are
-	// intermittently unreachable from some deployment networks, and the
-	// market index URL is deliberately not configurable, so the default
+	// intermittently unreachable from some deployment networks, so the default
 	// network path routes GitHub fetches through the mirror. The original
 	// URL is kept intact below the prefix; package bytes are still verified
 	// against the index sha256.
