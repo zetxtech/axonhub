@@ -186,3 +186,6 @@ build/**
 # ZJUAIM local build outputs and packed plugins
 zjuaim/build/.build/
 zjuaim/build/axonhub
+
+# ZJUAIM plugin market packages are distributed from this repository
+!zjuaim/plugins/*/dist/*.axplugin
