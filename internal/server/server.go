@@ -172,7 +172,32 @@ func Run(opts ...fx.Option) {
 			}),
 			fx.Invoke(SetupRoutes),
 			fx.Invoke(registerPprof),
+			// The image generator depends on *api.OpenAIHandlers, which depends on
+			// *plugin.Manager. Wiring it through an Invoke keeps that dependency out
+			// of the provider graph, so no constructor cycle is introduced.
+			fx.Invoke(wirePluginImageGenerator),
 		}, opts...)...,
 	)
 	app.Run()
+}
+
+// pluginImageWiringParams injects the public URL by tag, matching how the OIDC
+// handlers read it.
+type pluginImageWiringParams struct {
+	fx.In
+
+	Manager   *plugin.Manager
+	Handlers  *api.OpenAIHandlers
+	Storages  *biz.DataStorageService
+	System    *biz.SystemService
+	PublicURL string `name:"public_url"`
+}
+
+func wirePluginImageGenerator(params pluginImageWiringParams) {
+	if params.Manager == nil {
+		return
+	}
+	params.Manager.SetImageGenerator(
+		api.NewPluginImageGenerator(params.Handlers, params.Storages, params.System, params.PublicURL),
+	)
 }

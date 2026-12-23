@@ -169,13 +169,14 @@ func (r PluginNetworkRule) Grant() string {
 	return r.Exact
 }
 
-// PluginHooksSpec holds explicitly enabled, scoped hooks.
-// response and streamChunk are presence-only until those hooks are scheduled.
+// PluginHooksSpec holds explicitly enabled request hooks plus the response and
+// streamChunk switches. response schedules onResponse; streamChunk schedules
+// onStreamChunk for the listed chunk classes.
 type PluginHooksSpec struct {
-	Request            *PluginRequestHook `json:"request,omitempty"`
-	Attempt            *PluginAttemptHook `json:"attempt,omitempty"`
-	ResponsePresent    bool               `json:"-"`
-	StreamChunkPresent bool               `json:"-"`
+	Request     *PluginRequestHook `json:"request,omitempty"`
+	Attempt     *PluginAttemptHook `json:"attempt,omitempty"`
+	Response    bool               `json:"response,omitempty"`
+	StreamChunk []StreamChunkType  `json:"streamChunk,omitempty"`
 }
 
 // PluginUI declares pages and actions. panels remains closed.
@@ -996,7 +997,7 @@ func decodePluginServer(raw json.RawMessage) (*PluginServerSpec, error) {
 	return server, nil
 }
 
-// UnmarshalJSON decodes hooks and records unopened response fields without parsing them.
+// UnmarshalJSON decodes hooks, including the response and streamChunk switches.
 func (h *PluginHooksSpec) UnmarshalJSON(data []byte) error {
 	raw, err := decodeObject(data, "hooks")
 	if err != nil {
@@ -1005,11 +1006,8 @@ func (h *PluginHooksSpec) UnmarshalJSON(data []byte) error {
 	if err := rejectUnknownFields(raw, hookFieldNames, "hooks"); err != nil {
 		return err
 	}
-	if _, ok := raw["response"]; ok {
-		h.ResponsePresent = true
-	}
-	if _, ok := raw["streamChunk"]; ok {
-		h.StreamChunkPresent = true
+	if err := decodeResponseFields(raw, h); err != nil {
+		return err
 	}
 	if value, ok := raw["request"]; ok {
 		h.Request = new(PluginRequestHook)

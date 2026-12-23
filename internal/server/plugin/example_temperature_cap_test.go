@@ -89,8 +89,8 @@ func assertExampleTemperatureCapPackage(t *testing.T, raw []byte) {
 	require.NotNil(t, pkg.Manifest.Hooks)
 	require.True(t, pkg.Manifest.Hooks.Request.IsEnabled())
 	require.False(t, pkg.Manifest.Hooks.Attempt.IsEnabled())
-	require.False(t, pkg.Manifest.Hooks.ResponsePresent)
-	require.False(t, pkg.Manifest.Hooks.StreamChunkPresent)
+	require.False(t, pkg.Manifest.Hooks.ResponseEnabled())
+	require.False(t, pkg.Manifest.Hooks.StreamChunkSubscribed())
 	require.Nil(t, pkg.Manifest.UI)
 	require.NotNil(t, pkg.Manifest.ConfigSchema)
 	prop, ok := pkg.Manifest.ConfigSchema.Properties["maxTemperature"]

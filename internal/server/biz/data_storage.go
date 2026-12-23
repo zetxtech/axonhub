@@ -675,6 +675,39 @@ func (s *DataStorageService) SaveDataFromReader(ctx context.Context, ds *ent.Dat
 
 // DeleteData removes data stored under the provided key for the given data storage.
 // It is a no-op for database storage because the data is kept in the database itself.
+// ErrPresignUnsupported reports that a storage type has no presigned read URL.
+var ErrPresignUnsupported = errors.New("storage does not support presigned URLs")
+
+// PresignGetURL returns a time-limited read URL for one stored object, signed
+// with the storage credentials. It lets a private bucket serve an object without
+// making the bucket public. Only S3 storages support it.
+func (s *DataStorageService) PresignGetURL(ctx context.Context, ds *ent.DataStorage, key string, ttl time.Duration) (string, error) {
+	if ds == nil || ds.Settings == nil || ds.Type != datastorage.TypeS3 || ds.Settings.S3 == nil {
+		return "", ErrPresignUnsupported
+	}
+	cfg := ds.Settings.S3
+	if strings.TrimSpace(cfg.BucketName) == "" || strings.TrimSpace(key) == "" {
+		return "", ErrPresignUnsupported
+	}
+	client, err := newS3Client(ctx, cfg)
+	if err != nil {
+		return "", fmt.Errorf("create s3 client for presign: %w", err)
+	}
+	presigner := awss3.NewPresignClient(client)
+	signed, err := presigner.PresignGetObject(ctx, &awss3.GetObjectInput{
+		Bucket: aws.String(cfg.BucketName),
+		Key:    aws.String(normalizeObjectKey(key)),
+	}, func(options *awss3.PresignOptions) {
+		if ttl > 0 {
+			options.Expires = ttl
+		}
+	})
+	if err != nil {
+		return "", fmt.Errorf("presign object: %w", err)
+	}
+	return signed.URL, nil
+}
+
 func (s *DataStorageService) DeleteData(ctx context.Context, ds *ent.DataStorage, key string) error {
 	log.Debug(ctx, "Deleting data", log.String("key", key))
 

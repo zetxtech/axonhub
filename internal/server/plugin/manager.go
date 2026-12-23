@@ -170,6 +170,11 @@ type Manager struct {
 	webhooks       *biz.WebhookNotifier
 	dispatcher     *eventDispatcher
 
+	// images runs host-side image generation for plugins. Startup sets it once
+	// through SetImageGenerator, before any plugin hook can run.
+	imagesMu sync.RWMutex
+	images   ImageGenerator
+
 	// kvNow is the clock for KV expiry. Nil means time.Now.
 	// Tests in this package may set it.
 	kvNow func() time.Time

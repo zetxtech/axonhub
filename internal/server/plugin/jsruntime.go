@@ -76,6 +76,12 @@ func requiredExports(manifest *objects.PluginManifest) []string {
 	if manifest.Hooks != nil && manifest.Hooks.Attempt.IsEnabled() {
 		required = append(required, "onAttempt")
 	}
+	if manifest.Hooks != nil && manifest.Hooks.ResponseEnabled() {
+		required = append(required, "onResponse")
+	}
+	if manifest.Hooks != nil && manifest.Hooks.StreamChunkSubscribed() {
+		required = append(required, "onStreamChunk")
+	}
 	if manifest.Server != nil {
 		for _, entry := range manifest.Server.Middleware {
 			required = append(required, entry.Handler)

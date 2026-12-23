@@ -582,19 +582,19 @@ func TestManifest(t *testing.T) {
 			},
 		},
 		{
-			name: "hooks.response present",
+			name: "hooks.response not a boolean",
 			mutate: func(t *testing.T, manifest map[string]any) {
 				hooksOf(t, manifest)["response"] = map[string]any{}
 			},
-			want:    "response hooks are not enabled",
+			want:    "hooks.response must be a boolean",
 			notWant: "unknown field",
 		},
 		{
-			name: "hooks.streamChunk present",
+			name: "hooks.streamChunk not an array",
 			mutate: func(t *testing.T, manifest map[string]any) {
 				hooksOf(t, manifest)["streamChunk"] = true
 			},
-			want: "response hooks are not enabled",
+			want: "hooks.streamChunk must be an array",
 		},
 		{
 			name: "ui.panels present",

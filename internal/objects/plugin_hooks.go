@@ -1,12 +1,102 @@
 package objects
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/looplj/axonhub/llm"
 )
+
+// StreamChunkType is one class of unified stream chunk a plugin may subscribe to
+// through hooks.streamChunk. Classification happens host-side from the unified
+// llm.Response, so a single chunk may match several classes.
+type StreamChunkType string
+
+const (
+	StreamChunkContent   StreamChunkType = "content"
+	StreamChunkReasoning StreamChunkType = "reasoning"
+	StreamChunkToolCall  StreamChunkType = "tool_call"
+	StreamChunkFinish    StreamChunkType = "finish"
+	StreamChunkUsage     StreamChunkType = "usage"
+)
+
+// AllStreamChunkTypes is the closed vocabulary accepted by hooks.streamChunk.
+func AllStreamChunkTypes() []StreamChunkType {
+	return []StreamChunkType{
+		StreamChunkContent,
+		StreamChunkReasoning,
+		StreamChunkToolCall,
+		StreamChunkFinish,
+		StreamChunkUsage,
+	}
+}
+
+// ResponseEnabled reports whether onResponse is scheduled by the manifest.
+func (h *PluginHooksSpec) ResponseEnabled() bool {
+	return h != nil && h.Response
+}
+
+// StreamChunkSubscribed reports whether onStreamChunk is scheduled at all.
+func (h *PluginHooksSpec) StreamChunkSubscribed() bool {
+	return h != nil && len(h.StreamChunk) > 0
+}
+
+// SubscribesChunk reports whether the hook declared this chunk class.
+func (h *PluginHooksSpec) SubscribesChunk(t StreamChunkType) bool {
+	return h != nil && slices.Contains(h.StreamChunk, t)
+}
+
+// StreamChunkScope exposes the declared chunk classes for upgrade previews.
+func (h *PluginHooksSpec) StreamChunkScope() []string {
+	if h == nil {
+		return nil
+	}
+	out := make([]string, 0, len(h.StreamChunk))
+	for _, t := range h.StreamChunk {
+		out = append(out, string(t))
+	}
+	return out
+}
+
+// decodeResponseFields parses the response and streamChunk hook fields. They are
+// switches rather than scoped objects: response is a boolean and streamChunk is a
+// non-empty list of chunk classes.
+func decodeResponseFields(raw map[string]json.RawMessage, h *PluginHooksSpec) error {
+	if value, ok := raw["response"]; ok {
+		enabled, err := decodeJSONBool(value, "hooks.response")
+		if err != nil {
+			return err
+		}
+		h.Response = enabled
+	}
+	value, ok := raw["streamChunk"]
+	if !ok {
+		return nil
+	}
+	value = bytes.TrimSpace(value)
+	if len(value) == 0 || value[0] != '[' {
+		return errors.New("hooks.streamChunk must be an array")
+	}
+	var types []StreamChunkType
+	if err := json.Unmarshal(value, &types); err != nil {
+		return fmt.Errorf("hooks.streamChunk: %w", err)
+	}
+	if len(types) == 0 {
+		return errors.New("hooks.streamChunk must not be empty")
+	}
+	seen := map[StreamChunkType]bool{}
+	for _, t := range types {
+		if !slices.Contains(AllStreamChunkTypes(), t) || seen[t] {
+			return fmt.Errorf("hooks.streamChunk: unknown or duplicate value %q", t)
+		}
+		seen[t] = true
+	}
+	h.StreamChunk = types
+	return nil
+}
 
 type PluginRequestHook struct {
 	Enabled      bool              `json:"enabled"`

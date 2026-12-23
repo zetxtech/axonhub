@@ -18,6 +18,7 @@ import (
 	"github.com/looplj/axonhub/internal/server/biz"
 	"github.com/looplj/axonhub/internal/server/gql"
 	"github.com/looplj/axonhub/internal/server/gql/openapi"
+	"github.com/looplj/axonhub/internal/server/media"
 	"github.com/looplj/axonhub/internal/server/middleware"
 	"github.com/looplj/axonhub/internal/server/plugin"
 	"github.com/looplj/axonhub/internal/server/realtime"
@@ -55,12 +56,13 @@ type Handlers struct {
 type Services struct {
 	fx.In
 
-	TraceService   *biz.TraceService
-	ThreadService  *biz.ThreadService
-	AuthService    *biz.AuthService
-	SystemService  *biz.SystemService
-	RequestService *biz.RequestService
-	PluginManager  *plugin.Manager
+	TraceService       *biz.TraceService
+	ThreadService      *biz.ThreadService
+	AuthService        *biz.AuthService
+	SystemService      *biz.SystemService
+	RequestService     *biz.RequestService
+	DataStorageService *biz.DataStorageService
+	PluginManager      *plugin.Manager
 }
 
 func SetupRoutes(server *Server, handlers Handlers, client *ent.Client, services Services, ipAccessControl *middleware.IPAccessControlConfig) {
@@ -100,6 +102,8 @@ func SetupRoutes(server *Server, handlers Handlers, client *ent.Client, services
 		publicGroup.GET("/health", handlers.System.Health)
 		publicGroup.GET("/auth/invitations/:token", handlers.Invitation.Get)
 		publicGroup.POST("/auth/invitations/:token/register", handlers.Invitation.Register)
+		// Media links are public: the HMAC token in the path is the capability.
+		registerMediaRoute(publicGroup, services.SystemService, services.DataStorageService)
 	}
 
 	unSecureAdminGroup := server.Group(adminGroupPath, middleware.WithTimeout(server.Config.RequestTimeout))
@@ -392,6 +396,48 @@ const (
 	pluginUIPath      = "/plugin-ui/"
 	pluginUIRoutePath = pluginUIPath + ":token/*path"
 )
+
+// registerMediaRoute serves stable public links to stored objects. A valid token
+// redirects to the backend's own object URL; an invalid one is a 404 and never
+// reveals whether the storage exists.
+func registerMediaRoute(group *gin.RouterGroup, system *biz.SystemService, storages *biz.DataStorageService) {
+	group.GET(media.RoutePath, func(c *gin.Context) {
+		if system == nil || storages == nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		var (
+			ds  *ent.DataStorage
+			key string
+		)
+		_, err := authz.RunWithSystemBypass(c.Request.Context(), "media-link", func(ctx context.Context) (bool, error) {
+			secret, err := system.SecretKey(ctx)
+			if err != nil {
+				return false, err
+			}
+			storageID, parsedKey, err := media.ParseToken(secret, c.Param("token"))
+			if err != nil {
+				return false, err
+			}
+			resolved, err := storages.GetDataStorageByID(ctx, storageID)
+			if err != nil {
+				return false, err
+			}
+			ds, key = resolved, parsedKey
+			return true, nil
+		})
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		target, ok := media.TargetURL(c.Request.Context(), storages, ds, key)
+		if !ok {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		media.Redirect(c, target)
+	})
+}
 
 // skipCredentialedCORS 让插件 UI 不走带凭证的全局 CORS。
 // 插件页面在不带 allow-same-origin 的 sandbox iframe 里，来源是不透明的 null。

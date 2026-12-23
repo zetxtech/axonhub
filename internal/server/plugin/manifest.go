@@ -43,8 +43,8 @@ var fieldGates = []fieldGate{
 	{name: "events", open: true, message: errEventsNotEnabled},
 	{name: "hooks.request", open: true, message: errRequestHooksNotEnabled},
 	{name: "hooks.attempt", open: true, message: errRequestHooksNotEnabled},
-	{name: "hooks.response", message: errResponseHooksNotEnabled},
-	{name: "hooks.streamChunk", message: errResponseHooksNotEnabled},
+	{name: "hooks.response", open: true, message: errResponseHooksNotEnabled},
+	{name: "hooks.streamChunk", open: true, message: errResponseHooksNotEnabled},
 	{name: "ui.panels", message: errUIPanelsNotEnabled},
 	{name: "providers", message: errProvidersNotEnabled},
 }
@@ -68,6 +68,8 @@ var pluginPermissionGates = []permissionGate{
 	{name: "webhook", open: true},
 	{name: permSQL, open: true},
 	{name: permTables, open: true},
+	{name: permImages, open: true},
+	{name: "read_data_storages", open: true},
 	{name: "fetch", message: errFetchNotEnabled},
 }
 
@@ -362,9 +364,9 @@ func closedFieldPresent(manifest *objects.PluginManifest, name string) bool {
 	case "hooks.attempt":
 		return manifest.Hooks != nil && manifest.Hooks.Attempt.IsEnabled()
 	case "hooks.response":
-		return manifest.Hooks != nil && manifest.Hooks.ResponsePresent
+		return manifest.Hooks != nil && manifest.Hooks.ResponseEnabled()
 	case "hooks.streamChunk":
-		return manifest.Hooks != nil && manifest.Hooks.StreamChunkPresent
+		return manifest.Hooks != nil && manifest.Hooks.StreamChunkSubscribed()
 	case "ui.panels":
 		return manifest.UI != nil && manifest.UI.PanelsPresent
 	case "providers":
@@ -477,12 +479,18 @@ func addedStrings(next, prev []string) []string {
 }
 
 func addedHooks(old, next *objects.PluginHooksSpec) []string {
-	added := make([]string, 0, 2)
+	added := make([]string, 0, 4)
 	if hookEnabled(next, "request") && (!hookEnabled(old, "request") || len(addedStrings(hookScope(next, "request"), hookScope(old, "request"))) > 0) {
 		added = append(added, "request: "+strings.Join(hookScope(next, "request"), ", "))
 	}
 	if hookEnabled(next, "attempt") && (!hookEnabled(old, "attempt") || len(addedStrings(hookScope(next, "attempt"), hookScope(old, "attempt"))) > 0) {
 		added = append(added, "attempt: "+strings.Join(hookScope(next, "attempt"), ", "))
+	}
+	if hookEnabled(next, "response") && !hookEnabled(old, "response") {
+		added = append(added, "response")
+	}
+	if hookEnabled(next, "streamChunk") && (!hookEnabled(old, "streamChunk") || len(addedStrings(hookScope(next, "streamChunk"), hookScope(old, "streamChunk"))) > 0) {
+		added = append(added, "streamChunk: "+strings.Join(hookScope(next, "streamChunk"), ", "))
 	}
 	if len(added) == 0 {
 		return nil
@@ -499,6 +507,10 @@ func hookEnabled(hooks *objects.PluginHooksSpec, name string) bool {
 		return hooks.Request.IsEnabled()
 	case "attempt":
 		return hooks.Attempt.IsEnabled()
+	case "response":
+		return hooks.ResponseEnabled()
+	case "streamChunk":
+		return hooks.StreamChunkSubscribed()
 	default:
 		return false
 	}
@@ -537,6 +549,9 @@ func hookScope(h *objects.PluginHooksSpec, name string) []string {
 		for _, v := range h.Attempt.APIFormats {
 			out = append(out, string(v))
 		}
+	}
+	if name == "streamChunk" {
+		out = append(out, h.StreamChunkScope()...)
 	}
 	return out
 }

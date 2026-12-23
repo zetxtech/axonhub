@@ -18,11 +18,13 @@ import (
 )
 
 const (
-	hookBudget         = 10 * time.Second
-	hookBorrowWait     = 100 * time.Millisecond
-	onRequestExport    = "onRequest"
-	onAttemptExport    = "onAttempt"
-	hookOverloadedCode = "plugin_overloaded"
+	hookBudget          = 10 * time.Second
+	hookBorrowWait      = 100 * time.Millisecond
+	onRequestExport     = "onRequest"
+	onAttemptExport     = "onAttempt"
+	onResponseExport    = "onResponse"
+	onStreamChunkExport = "onStreamChunk"
+	hookOverloadedCode  = "plugin_overloaded"
 )
 
 // SetHookTimeoutForTest overrides the 10s request-hook budget for this manager.
@@ -382,7 +384,8 @@ func generationHasRequestHooks(gen *Generation) bool {
 		return false
 	}
 	for _, item := range gen.Plugins() {
-		if hookPlugin(item, onRequestExport) || hookPlugin(item, onAttemptExport) {
+		if hookPlugin(item, onRequestExport) || hookPlugin(item, onAttemptExport) ||
+			hookPlugin(item, onResponseExport) || hookPlugin(item, onStreamChunkExport) {
 			return true
 		}
 	}
@@ -401,6 +404,10 @@ func hookPlugin(item *LoadedPlugin, export string) bool {
 		return item.Manifest.Hooks.Request.IsEnabled()
 	case onAttemptExport:
 		return item.Manifest.Hooks.Attempt.IsEnabled()
+	case onResponseExport:
+		return item.Manifest.Hooks.ResponseEnabled()
+	case onStreamChunkExport:
+		return item.Manifest.Hooks.StreamChunkSubscribed()
 	default:
 		return false
 	}
