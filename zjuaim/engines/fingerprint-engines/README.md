@@ -20,10 +20,11 @@ Dubias 数字指纹与 Veridrop 协议检测由这里的两个独立服务执行
 docker compose pull && docker compose up -d     # 生产：aiapi.zjuaim.com/fp-dubias 与 /fp-veridrop
 ```
 
-本地构建（需要能访问 GitHub 与 npm/pypi 镜像）：
+本地构建（需要能访问 GitHub 与 npm/pypi 镜像；构建配方单独放在 `docker-compose.build.yml`，
+这样普通的 `docker compose up -d` 在拉不到镜像时**不会**退化成构建）：
 
 ```bash
-docker compose build && docker compose up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
 ## Pin（保证与线上基准一致）

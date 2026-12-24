@@ -5,10 +5,10 @@
 #   - fp-dubias   wraps lmfpd-sdk (Ikaleio/dubias, MIT) — number fingerprints.
 #   - fp-veridrop runs mintpopai/mintpop-veridrop (AGPL-3.0) — protocol checks.
 #
-# The recipe lives in this directory; the images are built by the
-# build-engines workflow and published to GHCR, so deployment is a pull:
+# This file deploys the images published by build-engines.yml to GHCR:
 #   docker compose pull && docker compose up -d
-# `build:` is kept for building them locally when needed.
+# Building them locally instead (the recipe lives in ./dubias and ./veridrop):
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
 # Routed under the existing aiapi.zjuaim.com host through traefik path prefixes,
 # so no new DNS record is needed. API keys travel from the plugin to these
@@ -16,7 +16,6 @@
 services:
   fp-dubias:
     image: ghcr.io/zetxtech/axonhub-fingerprint-dubias:stable
-    build: ./dubias
     container_name: fp-dubias
     restart: unless-stopped
     labels:
@@ -33,7 +32,6 @@ services:
 
   fp-veridrop:
     image: ghcr.io/zetxtech/axonhub-fingerprint-veridrop:stable
-    build: ./veridrop
     container_name: fp-veridrop
     restart: unless-stopped
     environment:

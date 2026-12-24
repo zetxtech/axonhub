@@ -1,0 +1,13 @@
+# Adds the local build contexts to docker-compose.yml, for building the engine
+# images on this host instead of pulling them from GHCR:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# Kept separate so a plain `docker compose up -d` never falls back to building
+# when a registry pull is unavailable.
+services:
+  fp-dubias:
+    build: ./dubias
+
+  fp-veridrop:
+    build: ./veridrop
