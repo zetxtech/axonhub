@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BarChart3, Brain, Key, Users, Zap, ChevronDown, ChevronRight, TrendingUp } from 'lucide-react';
+import { BarChart3, Brain, Building2, Key, Users, Zap, ChevronDown, ChevronRight, TrendingUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/utils/format-number';
 import { useRoutePermissions } from '@/hooks/useRoutePermissions';
@@ -18,12 +18,14 @@ import { ModelPerformanceStats } from './components/model-performance-stats';
 import { RequestsByAPIKeyChart } from './components/requests-by-api-key-chart';
 import { RequestsByChannelChart } from './components/requests-by-channel-chart';
 import { RequestsByModelChart } from './components/requests-by-model-chart';
+import { RequestsByProjectChart } from './components/requests-by-project-chart';
 import { SuccessRateCard } from './components/success-rate-card';
 import { TodayRequestsCard } from './components/today-requests-card';
 import { TokenStatsCard } from './components/token-stats-card';
 import { TokensByAPIKeyChart } from './components/tokens-by-api-key-chart';
 import { TokensByChannelChart } from './components/tokens-by-channel-chart';
 import { TokensByModelChart } from './components/tokens-by-model-chart';
+import { TokensByProjectChart } from './components/tokens-by-project-chart';
 import { TokensByUserChart } from './components/tokens-by-user-chart';
 import { TotalRequestsCard } from './components/total-requests-card';
 import { useDashboardStats } from './data/dashboard';
@@ -129,6 +131,8 @@ export default function DashboardPage() {
   const [apiKeyTimePeriod, setApiKeyTimePeriod] = useState<TimePeriod>('allTime');
   const [apiKeyTokensTimePeriod, setApiKeyTokensTimePeriod] = useState<TimePeriod>('allTime');
   const [userTokensTimePeriod, setUserTokensTimePeriod] = useState<TimePeriod>('day');
+  const [projectRequestsTimePeriod, setProjectRequestsTimePeriod] = useState<TimePeriod>('month');
+  const [projectTokensTimePeriod, setProjectTokensTimePeriod] = useState<TimePeriod>('month');
 
   const modelPerformanceDescription = useMemo(() => {
     return t('dashboard.charts.performanceDescription', { count: formatNumber(modelTotalRequests) });
@@ -334,6 +338,38 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <TokensByUserChart timePeriod={userTokensTimePeriod} />
+              </CardContent>
+            </Card>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* 项目分析 - 可折叠 */}
+      {isProjectOwner && (
+        <CollapsibleSection title={t('dashboard.sections.projects')} icon={<Building2 className='text-primary h-4 w-4' />} storageKey='projects'>
+          <div className='grid gap-4 md:grid-cols-2'>
+            <Card className='hover-card'>
+              <CardHeader>
+                <CardTitle>{t('dashboard.charts.requestsCostByProject')}</CardTitle>
+                <CardDescription>{t('dashboard.charts.requestsCostByProjectDescription')}</CardDescription>
+                <CardAction>
+                  <TimePeriodSelector value={projectRequestsTimePeriod} onChange={setProjectRequestsTimePeriod} />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <RequestsByProjectChart timePeriod={projectRequestsTimePeriod} />
+              </CardContent>
+            </Card>
+            <Card className='hover-card'>
+              <CardHeader>
+                <CardTitle>{t('dashboard.charts.tokensByProject')}</CardTitle>
+                <CardDescription>{t('dashboard.charts.tokensByProjectDescription')}</CardDescription>
+                <CardAction>
+                  <TimePeriodSelector value={projectTokensTimePeriod} onChange={setProjectTokensTimePeriod} />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <TokensByProjectChart timePeriod={projectTokensTimePeriod} />
               </CardContent>
             </Card>
           </div>
