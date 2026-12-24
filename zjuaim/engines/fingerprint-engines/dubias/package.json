@@ -1,0 +1,9 @@
+{
+  "name": "fp-dubias",
+  "private": true,
+  "type": "module",
+  "description": "Dubias (lmfpd-sdk, MIT) scoring sidecar for the AxonHub channel fingerprint plugin.",
+  "dependencies": {
+    "lmfpd-sdk": "0.3.0"
+  }
+}

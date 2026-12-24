@@ -16,8 +16,9 @@
 | `.github/workflows/build-image.yml` | CI：前端 → 后端 → 镜像 → GHCR；插件打包为 artifact |
 | `.github/workflows/upstream-drift.yml` | 每周把我们的提交 rebase 到最新上游 tag 的探测 |
 
-指纹检测引擎（Dubias 参考库 + Veridrop，约 33 MB）是独立的部署组件，**不在本仓库**：源码由
-运维方单独保管（生产机上为 `/home/admin/services/fingerprint-engines/`），两个上游见 `NOTICE.md`。
+指纹检测引擎（Dubias + Veridrop）是独立的部署组件：**构建配方**在
+`zjuaim/engines/fingerprint-engines/`（几十 KB），镜像由 CI 推到 GHCR，部署即
+`docker compose pull && up -d`；参考库等大文件构建时按 pin 提交从上游取，不随仓库分发（见 `NOTICE.md`）。
 
 ## 定制提交
 
@@ -85,8 +86,10 @@ git add -A zjuaim/plugins && git commit -m "..." && git push     # 推送后市�
   **独立部署的服务或上游 API** 完成。
 - **服务地址可配**：指纹插件的 Dubias / Veridrop 引擎地址在插件配置里改
   （`dubiasURL` / `veridropURL`），插件页会显示当前生效地址；引擎不可用时本地快检照常。
-- **引擎不在本仓库**：上游 `Ikaleio/dubias`（MIT）与 `mintpopai/mintpop-veridrop`（AGPL-3.0）
-  都没有现成镜像，我们只维护薄封装与构建配方，由运维方单独保管。
+- **引擎配方在本仓库**：`zjuaim/engines/fingerprint-engines/`（几十 KB）。上游 `Ikaleio/dubias`（MIT）与
+  `mintpopai/mintpop-veridrop`（AGPL-3.0）都没有现成镜像，镜像由 `build-engines.yml` 构建并推到 GHCR
+  （`ghcr.io/zetxtech/axonhub-fingerprint-*`），部署即 `docker compose pull && up -d`；仓库里不存 32 MB 参考库，
+  构建时按 pin 提交取并校验 sha256。
 - **插件不能自动部署服务**：AxonHub 插件沙箱没有执行命令 / 启动进程 / 访问 docker 的能力，
   这是刻意的安全边界；"装齐服务"只能在部署层做（镜像 + compose pull/up）。
 

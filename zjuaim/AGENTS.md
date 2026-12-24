@@ -4,8 +4,8 @@
 （定制镜像 + 指纹检测插件 + 服务器侧引擎 + 辅助工具 + 生图助手），并通过文末验收清单。
 
 阅读顺序：`zjuaim/README.md`（总览）→ 本文件（步骤）→ `zjuaim/plugins/channel-fingerprint/README.md`、
-`zjuaim/plugins/image-agent/README.md`（组件细节）；引擎是独立组件（**不在本仓库**），生产机上在
-`/home/admin/services/fingerprint-engines/`（含其 README）。
+`zjuaim/plugins/image-agent/README.md`（组件细节）；引擎配方与 README 在
+`zjuaim/engines/fingerprint-engines/`。
 
 ## 硬性规则
 
@@ -63,13 +63,13 @@ curl -s http://127.0.0.1:8090/health || curl -s https://<HOST>/health
 - 预期：`/health` 返回 200；日志无 ERROR；首次启动自动建库迁移。
 - 注意：容器只监听 8090，由 traefik（或你的反代）对外。`config.yml` 无需改动。
 
-### 3. 构建并启动检测引擎
+### 3. 启动检测引擎
 
-（引擎是独立组件，源码不在本仓库：生产机上为 `/home/admin/services/fingerprint-engines/`）
+（引擎配方在本仓库 `zjuaim/engines/fingerprint-engines/`；镜像由 `build-engines.yml` 推到 GHCR）
 
 ```bash
-cd /home/admin/services/fingerprint-engines
-docker compose up -d --build
+cd zjuaim/engines/fingerprint-engines
+docker compose pull && docker compose up -d        # 本地构建改用 docker compose up -d --build
 curl -s https://<HOST>/fp-dubias/healthz     # {"ok":true,...}
 curl -s https://<HOST>/fp-veridrop/healthz
 ```

@@ -22,9 +22,9 @@ AxonHub 插件：一键探测某个渠道 + 某个模型的真伪。页面在控
 - 引擎地址在插件配置里改（`dubiasURL` / `veridropURL`，留空用默认）；插件页「检测引擎」处会显示
   当前生效的两个地址及其来源（插件配置 / 默认）。默认指向生产实例的
   `https://aiapi.zjuaim.com/fp-dubias` 与 `/fp-veridrop`；部署到其它实例时改成自己的地址。
-- 引擎源码与构建配方**不在本仓库**：上游 `Ikaleio/dubias`（MIT，参考库）与
-  `mintpopai/mintpop-veridrop`（AGPL-3.0）都没有现成的镜像或 Dockerfile，我们只维护自己的
-  薄封装（sidecar）与其构建配方，由运维方单独保管。
+- 引擎的构建配方在本仓库 `zjuaim/engines/fingerprint-engines/`：上游 `Ikaleio/dubias`（MIT，
+  参考库）与 `mintpopai/mintpop-veridrop`（AGPL-3.0）都没有现成的镜像或 Dockerfile，我们只维护
+  自己的薄封装（sidecar）与 Dockerfile，镜像由 CI 推到 GHCR；参考库按 pin 提交在构建时取。
 
 ## 实测样本（2026-12-17）
 
@@ -116,4 +116,4 @@ curl -sS -X POST https://aiapi.zjuaim.com/admin/graphql \
 - Dubias（数字指纹引擎，`fp-dubias`）：[Ikaleio/dubias](https://github.com/Ikaleio/dubias)，MIT。
   参考银行数据来源同一仓库（`data/unified_bank.json` + `data/shared_detector.bin`）。
 - Veridrop（协议检测引擎，`fp-veridrop`）：[mintpopai/mintpop-veridrop](https://github.com/mintpopai/mintpop-veridrop)。
-  本地自托管副本见 `/home/admin/services/fingerprint-engines/veridrop/`。
+  自托管构建配方见 `zjuaim/engines/fingerprint-engines/veridrop/`。

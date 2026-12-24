@@ -1,0 +1,57 @@
+# Fingerprint engines: the server-side engines behind the AxonHub
+# channel-fingerprint plugin (aiapi.zjuaim.com/fp-dubias, /fp-veridrop).
+#
+# Both engines are third-party open-source tools run self-hosted:
+#   - fp-dubias   wraps lmfpd-sdk (Ikaleio/dubias, MIT) — number fingerprints.
+#   - fp-veridrop runs mintpopai/mintpop-veridrop (AGPL-3.0) — protocol checks.
+#
+# The recipe lives in this directory; the images are built by the
+# build-engines workflow and published to GHCR, so deployment is a pull:
+#   docker compose pull && docker compose up -d
+# `build:` is kept for building them locally when needed.
+#
+# Routed under the existing aiapi.zjuaim.com host through traefik path prefixes,
+# so no new DNS record is needed. API keys travel from the plugin to these
+# containers in memory only.
+services:
+  fp-dubias:
+    image: ghcr.io/zetxtech/axonhub-fingerprint-dubias:stable
+    build: ./dubias
+    container_name: fp-dubias
+    restart: unless-stopped
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: web
+      traefik.http.routers.fp-dubias.rule: "Host(`aiapi.zjuaim.com`) && PathPrefix(`/fp-dubias`)"
+      traefik.http.routers.fp-dubias.priority: "200"
+      traefik.http.routers.fp-dubias.middlewares: "fp-dubias-strip"
+      traefik.http.middlewares.fp-dubias-strip.stripprefix.prefixes: "/fp-dubias"
+      traefik.http.services.fp-dubias.loadbalancer.server.port: "4700"
+    networks:
+      - default
+      - web
+
+  fp-veridrop:
+    image: ghcr.io/zetxtech/axonhub-fingerprint-veridrop:stable
+    build: ./veridrop
+    container_name: fp-veridrop
+    restart: unless-stopped
+    environment:
+      - VERIDROP_JOBS_DIR=/app/jobs
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: web
+      traefik.http.routers.fp-veridrop.rule: "Host(`aiapi.zjuaim.com`) && PathPrefix(`/fp-veridrop`)"
+      traefik.http.routers.fp-veridrop.priority: "200"
+      traefik.http.routers.fp-veridrop.middlewares: "fp-veridrop-strip"
+      traefik.http.middlewares.fp-veridrop-strip.stripprefix.prefixes: "/fp-veridrop"
+      traefik.http.services.fp-veridrop.loadbalancer.server.port: "4701"
+    networks:
+      - default
+      - web
+
+networks:
+  default:
+    name: fingerprint-engines-internal
+  web:
+    external: true
