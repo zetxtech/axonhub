@@ -1910,7 +1910,7 @@ async function boot() {
   const veridropURL = (state.config.veridropURL || DEFAULT_VERIDROP_URL).replace(/\/+$/, "");
   const endpoints = $("#engine-endpoints");
   if (endpoints) {
-    endpoints.textContent = ` Dubias：${dubiasURL} · Veridrop：${veridropURL} · 可在插件配置里修改`;
+    endpoints.textContent = ` Dubias：${dubiasURL} · Veridrop：${veridropURL} · 地址可在「插件 → 已安装 → 渠道指纹检测 → 配置」里修改`;
   }
 
   $("#run-button").addEventListener("click", () => run().catch((error) => {
