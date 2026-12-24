@@ -31,7 +31,7 @@ curl -s http://127.0.0.1:8090/health
       - "8090:8090"
 ```
 
-检测引擎同理：旧仓库 `axonhub-patch` 的 `engines/fingerprint-engines/docker-compose.yml` 中给两个服务加
+检测引擎同理：引擎目录（生产机 `/home/admin/services/fingerprint-engines/`）的 `docker-compose.yml` 里给两个服务加
 `ports: ["4700:4700"]` / `["4701:4701"]`，并把插件配置里的引擎地址改成对应 URL
 （如 `http://<实例IP>:4700`）。注意插件网络授权为 `^https://.+$`：走 http 时需要把授权
 改成允许你的地址格式。

@@ -16,8 +16,8 @@
 | `.github/workflows/build-image.yml` | CI：前端 → 后端 → 镜像 → GHCR；插件打包为 artifact |
 | `.github/workflows/upstream-drift.yml` | 每周把我们的提交 rebase 到最新上游 tag 的探测 |
 
-指纹检测引擎（Dubias 参考库 + Veridrop，约 33 MB）仍留在旧仓库 `axonhub-patch` 的
-`engines/`，本仓库不包含。
+指纹检测引擎（Dubias 参考库 + Veridrop，约 33 MB）是独立的部署组件，**不在本仓库**：源码由
+运维方单独保管（生产机上为 `/home/admin/services/fingerprint-engines/`），两个上游见 `NOTICE.md`。
 
 ## 定制提交
 

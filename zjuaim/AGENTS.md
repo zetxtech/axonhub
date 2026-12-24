@@ -4,13 +4,13 @@
 （定制镜像 + 指纹检测插件 + 服务器侧引擎 + 辅助工具 + 生图助手），并通过文末验收清单。
 
 阅读顺序：`zjuaim/README.md`（总览）→ 本文件（步骤）→ `zjuaim/plugins/channel-fingerprint/README.md`、
-`zjuaim/plugins/image-agent/README.md`（组件细节）；引擎在旧仓库 `axonhub-patch` 的
-`engines/fingerprint-engines/README.md`。
+`zjuaim/plugins/image-agent/README.md`（组件细节）；引擎是独立组件（**不在本仓库**），生产机上在
+`/home/admin/services/fingerprint-engines/`（含其 README）。
 
 ## 硬性规则
 
 1. 不编造凭据：数据库口令、域名、管理员身份都来自运维方；本仓库不含任何密钥。
-2. 不改动 `engines/` 里 vendored 的上游代码（除打包适配）；升级上游时整体替换并保留 LICENSE。
+2. 不改动引擎里 vendored 的上游代码（除打包适配）；升级上游时整体替换并保留 LICENSE。
 3. 不再使用补丁文件：定制改动就是 `stable` 分支上的提交，升级靠 `git rebase --onto`。
 4. 每步失败先读输出再动手。
 
@@ -18,7 +18,7 @@
 
 | 变量 | 说明 | 出现位置 |
 | --- | --- | --- |
-| `<HOST>` | 部署域名（生产为 `aiapi.zjuaim.com`） | `zjuaim/deploy/docker-compose.yml` 的 traefik 标签；`engines/fingerprint-engines/docker-compose.yml` 的 traefik 标签；插件配置 `dubiasURL`/`veridropURL` |
+| `<HOST>` | 部署域名（生产为 `aiapi.zjuaim.com`） | `zjuaim/deploy/docker-compose.yml` 的 traefik 标签；引擎目录 `docker-compose.yml` 的 traefik 标签；插件配置 `dubiasURL`/`veridropURL` |
 | `<DB_PASSWORD>` | AxonHub 数据库口令 | `zjuaim/deploy/.env`（从 `.env.example` 复制） |
 | `web` 网络 | traefik 共用的 docker external 网络 | 两个 compose 各自声明；不用 traefik 时换成端口映射（见引擎 README） |
 
@@ -65,10 +65,10 @@ curl -s http://127.0.0.1:8090/health || curl -s https://<HOST>/health
 
 ### 3. 构建并启动检测引擎
 
-（引擎目录在旧仓库 `axonhub-patch` 的 `engines/fingerprint-engines/`）
+（引擎是独立组件，源码不在本仓库：生产机上为 `/home/admin/services/fingerprint-engines/`）
 
 ```bash
-cd engines/fingerprint-engines
+cd /home/admin/services/fingerprint-engines
 docker compose up -d --build
 curl -s https://<HOST>/fp-dubias/healthz     # {"ok":true,...}
 curl -s https://<HOST>/fp-veridrop/healthz
