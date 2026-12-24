@@ -29,6 +29,7 @@
 3. `Add channel-row fingerprint entry with plugin deep-link context`
 4. `Open plugin response hooks and add host-side image generation with stable media links`
 5. `Add host-side image editing in the plugin images API`
+6. `Fall back to an unscoped lookup when a request is outside the current project` — 修复"请求详情"跨项目打开时报 `Could not resolve to a node with the global id of '…'`
 
 ## 构建
 

@@ -13,6 +13,16 @@ import {
   requestSchema,
 } from './schema';
 
+/** True when the server cannot resolve a node, which is what a project-scoped
+ * lookup returns for a request that lives in another project. */
+function isNodeNotFoundError(error: unknown): boolean {
+  const err = error as { extensions?: { code?: string }; message?: unknown } | null;
+  if (err?.extensions?.code === 'NOT_FOUND') {
+    return true;
+  }
+  return typeof err?.message === 'string' && err.message.includes('Could not resolve to a node');
+}
+
 // Dynamic GraphQL query builder
 function buildRequestsQuery(permissions: { canViewApiKeys: boolean; canViewChannels: boolean; canViewCallerUser: boolean }) {
   const apiKeyFields = permissions.canViewApiKeys
@@ -378,7 +388,22 @@ export function useRequest(
           ? buildRequestDetailPollingQuery(permissions)
           : buildRequestDetailQuery(permissions);
 
-        const data = await graphqlRequest<{ node: Request }>(query, { id }, headers);
+        // X-Project-ID scopes the lookup to that project, so a request opened
+        // from another project's context (the global request list, traces, a
+        // channel's test history) resolves to nothing. Retry once without the
+        // header — the server still enforces access on the unscoped lookup.
+        const fetchDetail = async (body: string, headers: { 'X-Project-ID': string } | undefined) => {
+          try {
+            return await graphqlRequest<{ node: Request }>(body, { id }, headers);
+          } catch (error) {
+            if (headers && isNodeNotFoundError(error)) {
+              return await graphqlRequest<{ node: Request }>(body, { id }, undefined);
+            }
+            throw error;
+          }
+        };
+
+        const data = await fetchDetail(query, headers);
         if (!data.node) {
           throw new Error('Request not found');
         }
@@ -390,7 +415,7 @@ export function useRequest(
         }
 
         if (parsedRequest.status !== 'processing') {
-          const fullData = await graphqlRequest<{ node: Request }>(buildRequestDetailQuery(permissions), { id }, headers);
+          const fullData = await fetchDetail(buildRequestDetailQuery(permissions), headers);
           if (!fullData.node) {
             throw new Error('Request not found');
           }
@@ -483,7 +508,18 @@ export function useRequestExecutions(
           requestID,
           ...variables,
         };
-        const data = await graphqlRequest<{ node: { executions: RequestExecutionConnection } }>(query, finalVariables, headers);
+        // Same project-scope fallback as useRequest above: executions of a
+        // request outside the current project must still load.
+        let data;
+        try {
+          data = await graphqlRequest<{ node: { executions: RequestExecutionConnection } }>(query, finalVariables, headers);
+        } catch (error) {
+          if (headers && isNodeNotFoundError(error)) {
+            data = await graphqlRequest<{ node: { executions: RequestExecutionConnection } }>(query, finalVariables, undefined);
+          } else {
+            throw error;
+          }
+        }
         return requestExecutionConnectionSchema.parse(data?.node?.executions);
       } catch (error) {
         handleError(error, t('common.errors.internalServerError'));
