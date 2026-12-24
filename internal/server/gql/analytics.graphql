@@ -81,6 +81,6 @@ extend type Query {
   analyticsOverview(filter: AnalyticsFilter): AnalyticsOverview!
   "Get daily aggregated statistics for the trend chart"
   analyticsDailyStats(filter: AnalyticsFilter): [AnalyticsDailyStat!]!
-  "Get dimension breakdown statistics for pie charts and detail tables. dimension: channel | model | apiKey | user"
+  "Get dimension breakdown statistics for pie charts and detail tables. dimension: channel | model | apiKey | user | project"
   analyticsDimensionStats(filter: AnalyticsFilter, dimension: String!): [AnalyticsDimensionStat!]!
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent"
 	"github.com/looplj/axonhub/internal/ent/apikey"
 	"github.com/looplj/axonhub/internal/ent/channel"
+	"github.com/looplj/axonhub/internal/ent/project"
 	"github.com/looplj/axonhub/internal/ent/requestexecution"
 	"github.com/looplj/axonhub/internal/ent/usagelog"
 	"github.com/looplj/axonhub/internal/objects"
@@ -216,6 +217,8 @@ func (r *queryResolver) queryDimensionPerformanceStats(
 				)
 				s.Where(sql.EQ(apiKeyTable.C(apikey.FieldDeletedAt), 0))
 				dimensionIDColumn = userTable.C("id")
+			case "project":
+				dimensionIDColumn = s.C(usagelog.FieldProjectID)
 			default:
 				return
 			}
@@ -494,6 +497,67 @@ func (r *queryResolver) queryUserStats(ctx context.Context, filter *AnalyticsFil
 		results = append(results, dimStats{
 			ID:           fmt.Sprintf("%d", raw.UserID),
 			Name:         userName,
+			RequestCount: raw.RequestCount,
+			InputTokens:  raw.InputTokens,
+			CachedTokens: raw.CachedTokens,
+			OutputTokens: raw.OutputTokens,
+			TotalTokens:  raw.TotalTokens,
+			Cost:         raw.Cost,
+		})
+	}
+
+	return results, nil
+}
+
+func (r *queryResolver) queryProjectStats(ctx context.Context, filter *AnalyticsFilter, apiKeyIDs []int, hasUserFilter bool) ([]dimStats, error) {
+	type projectStatsRaw struct {
+		ProjectID    int     `json:"project_id"`
+		Name         string  `json:"name"`
+		RequestCount int     `json:"request_count"`
+		InputTokens  int64   `json:"input_tokens"`
+		CachedTokens int64   `json:"cached_tokens"`
+		OutputTokens int64   `json:"output_tokens"`
+		TotalTokens  int64   `json:"total_tokens"`
+		Cost         float64 `json:"cost"`
+	}
+
+	var rawResults []projectStatsRaw
+
+	err := r.client.UsageLog.Query().
+		Modify(func(s *sql.Selector) {
+			projectTable := sql.Table(project.Table)
+			s.Join(projectTable).On(
+				s.C(usagelog.FieldProjectID),
+				projectTable.C(project.FieldID),
+			)
+			s.Where(sql.EQ(projectTable.C(project.FieldDeletedAt), 0))
+
+			r.buildAnalyticsWhere(s, filter, apiKeyIDs, hasUserFilter)
+
+			s.Select(
+				sql.As(s.C(usagelog.FieldProjectID), "project_id"),
+				sql.As(projectTable.C(project.FieldName), "name"),
+				sql.As(sql.Count(s.C(usagelog.FieldID)), "request_count"),
+				sql.As(fmt.Sprintf("COALESCE(SUM(%s), 0)", s.C(usagelog.FieldPromptTokens)), "input_tokens"),
+				sql.As(fmt.Sprintf("COALESCE(SUM(%s), 0)", s.C(usagelog.FieldPromptCachedTokens)), "cached_tokens"),
+				sql.As(fmt.Sprintf("COALESCE(SUM(%s), 0)", s.C(usagelog.FieldCompletionTokens)), "output_tokens"),
+				sql.As(fmt.Sprintf("COALESCE(SUM(%s), 0)", s.C(usagelog.FieldTotalTokens)), "total_tokens"),
+				sql.As(fmt.Sprintf("COALESCE(SUM(%s), 0)", s.C(usagelog.FieldTotalCost)), "cost"),
+			).
+				GroupBy(s.C(usagelog.FieldProjectID), projectTable.C(project.FieldName)).
+				OrderBy(sql.Desc("total_tokens"))
+		}).
+		Scan(ctx, &rawResults)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get analytics stats by project: %w", err)
+	}
+
+	results := make([]dimStats, 0, len(rawResults))
+
+	for _, raw := range rawResults {
+		results = append(results, dimStats{
+			ID:           fmt.Sprintf("%d", raw.ProjectID),
+			Name:         raw.Name,
 			RequestCount: raw.RequestCount,
 			InputTokens:  raw.InputTokens,
 			CachedTokens: raw.CachedTokens,

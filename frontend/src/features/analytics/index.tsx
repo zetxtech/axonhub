@@ -26,6 +26,8 @@ export default function AnalyticsPage() {
   const { data: modelStats, isLoading: isModelLoading } = useAnalyticsDimensionStats(filter, 'model');
   const { data: apiKeyStats, isLoading: isApiKeyLoading } = useAnalyticsDimensionStats(filter, 'apiKey');
   const { data: userStats, isLoading: isUserLoading } = useAnalyticsDimensionStats(filter, 'user');
+  const { data: projectStats, isLoading: isProjectLoading } = useAnalyticsDimensionStats(filter, 'project');
+  const isDimensionLoading = isChannelLoading || isModelLoading || isApiKeyLoading || isUserLoading || isProjectLoading;
 
   return (
     <div className='flex-1 space-y-6 p-8 pt-6'>
@@ -41,7 +43,8 @@ export default function AnalyticsPage() {
         modelStats={modelStats || []}
         apiKeyStats={apiKeyStats || []}
         userStats={userStats || []}
-        isLoading={isChannelLoading || isModelLoading || isApiKeyLoading || isUserLoading}
+        projectStats={projectStats || []}
+        isLoading={isDimensionLoading}
         currencyCode={currencyCode}
       />
       <DimensionDetailTable
@@ -49,7 +52,8 @@ export default function AnalyticsPage() {
         modelStats={modelStats || []}
         apiKeyStats={apiKeyStats || []}
         userStats={userStats || []}
-        isLoading={isChannelLoading || isModelLoading || isApiKeyLoading || isUserLoading}
+        projectStats={projectStats || []}
+        isLoading={isDimensionLoading}
       />
     </div>
   );

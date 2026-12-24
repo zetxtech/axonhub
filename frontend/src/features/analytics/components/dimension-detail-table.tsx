@@ -10,13 +10,14 @@ function formatExactNumber(value: number): string {
 import { useGeneralSettings } from '@/features/system/data/system';
 import type { AnalyticsDimensionStat } from '../data/analytics';
 
-type Dimension = 'channel' | 'model' | 'apiKey' | 'user';
+type Dimension = 'channel' | 'model' | 'apiKey' | 'user' | 'project';
 
 interface DimensionDetailTableProps {
   channelStats: AnalyticsDimensionStat[];
   modelStats: AnalyticsDimensionStat[];
   apiKeyStats: AnalyticsDimensionStat[];
   userStats: AnalyticsDimensionStat[];
+  projectStats: AnalyticsDimensionStat[];
   isLoading: boolean;
 }
 
@@ -25,6 +26,7 @@ export function DimensionDetailTable({
   modelStats,
   apiKeyStats,
   userStats,
+  projectStats,
   isLoading,
 }: DimensionDetailTableProps) {
   const { t, i18n } = useTranslation();
@@ -51,6 +53,7 @@ export function DimensionDetailTable({
     model: modelStats,
     apiKey: apiKeyStats,
     user: userStats,
+    project: projectStats,
   };
 
   const currentData = dimensionData[dimension] || [];
@@ -85,6 +88,9 @@ export function DimensionDetailTable({
             </TabsTrigger>
             <TabsTrigger value='user' className='text-xs'>
               {t('analytics.table.user')}
+            </TabsTrigger>
+            <TabsTrigger value='project' className='text-xs'>
+              {t('analytics.table.project')}
             </TabsTrigger>
           </TabsList>
         </Tabs>

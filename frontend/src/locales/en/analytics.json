@@ -45,6 +45,7 @@
   "analytics.table.model": "By Model",
   "analytics.table.apiKey": "By API Key",
   "analytics.table.user": "By User",
+  "analytics.table.project": "By Project",
   "analytics.table.name": "Name",
   "analytics.table.requests": "Requests",
   "analytics.table.inputTokens": "Input Token",

@@ -45,6 +45,7 @@
   "analytics.table.model": "按模型",
   "analytics.table.apiKey": "按 API 密钥",
   "analytics.table.user": "按用户",
+  "analytics.table.project": "按项目",
   "analytics.table.name": "名称",
   "analytics.table.requests": "请求数",
   "analytics.table.inputTokens": "输入词元",

@@ -285,6 +285,7 @@ interface DimensionPieChartsProps {
   modelStats: AnalyticsDimensionStat[];
   apiKeyStats: AnalyticsDimensionStat[];
   userStats: AnalyticsDimensionStat[];
+  projectStats: AnalyticsDimensionStat[];
   isLoading: boolean;
   currencyCode: string;
 }
@@ -294,6 +295,7 @@ export function DimensionPieCharts({
   modelStats,
   apiKeyStats,
   userStats,
+  projectStats,
   isLoading,
   currencyCode,
 }: DimensionPieChartsProps) {
@@ -301,8 +303,8 @@ export function DimensionPieCharts({
 
   if (isLoading) {
     return (
-      <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-4'>
-        {Array.from({ length: 12 }).map((_, i) => (
+      <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5'>
+        {Array.from({ length: 15 }).map((_, i) => (
           <Skeleton key={i} className='h-[300px]' />
         ))}
       </div>
@@ -314,6 +316,7 @@ export function DimensionPieCharts({
     { title: t('analytics.table.model'), data: modelStats },
     { title: t('analytics.table.apiKey'), data: apiKeyStats },
     { title: t('analytics.table.user'), data: userStats },
+    { title: t('analytics.table.project'), data: projectStats },
   ];
 
   const metrics = [
@@ -350,7 +353,7 @@ export function DimensionPieCharts({
           storageKey={metric.storageKey}
           defaultOpen={true}
         >
-          <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-4'>
+          <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5'>
             {dimensions.map((dim) => (
               <PieChartCard
                 key={`${dim.title}-${metric.key}`}

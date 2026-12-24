@@ -218,8 +218,10 @@ func (r *queryResolver) AnalyticsDimensionStats(ctx context.Context, filter *Ana
 		results, err = r.queryAPIKeyStats(ctx, filter, apiKeyIDs, hasUserFilter)
 	case "user":
 		results, err = r.queryUserStats(ctx, filter, apiKeyIDs, hasUserFilter)
+	case "project":
+		results, err = r.queryProjectStats(ctx, filter, apiKeyIDs, hasUserFilter)
 	default:
-		return nil, fmt.Errorf("unsupported dimension: %s, must be one of: channel, model, apiKey, user", dimension)
+		return nil, fmt.Errorf("unsupported dimension: %s, must be one of: channel, model, apiKey, user, project", dimension)
 	}
 
 	if err != nil {
