@@ -1,0 +1,54 @@
+name: prune-packages
+
+# Delete obsolete image versions from this repository's GHCR packages. The list
+# below is a fixed allowlist: a version is only removed when its tags are all
+# obsolete, so latest/stable and the versions they point at are never touched.
+# Runs on push of this file (and can be dispatched manually).
+on:
+  push:
+    branches: [stable]
+    paths:
+      - '.github/workflows/prune-packages.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: prune-packages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [axonhub, axonhub-fingerprint-dubias, axonhub-fingerprint-veridrop]
+    steps:
+      - name: Delete obsolete versions of ${{ matrix.package }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          PACKAGE: ${{ matrix.package }}
+          OBSOLETE_TAGS: zj-prod sha-86c701c sha-3b5029b sha-316ee84 sha-c3e6eb3 sha-ba7145b
+          KEEP_TAGS: latest stable
+        run: |
+          set -euo pipefail
+          endpoint="/users/${OWNER}/packages/container/${PACKAGE}/versions?per_page=100"
+          for tag in ${OBSOLETE_TAGS}; do
+            entry=$(gh api "$endpoint" --jq "[.[] | select(.metadata.container.tags | index(\"${tag}\"))] | .[0]" 2>/dev/null || true)
+            if [ -z "$entry" ] || [ "$entry" = "null" ]; then
+              echo "tag ${tag}: not present"
+              continue
+            fi
+            id=$(printf '%s' "$entry" | jq -r .id)
+            tags=$(printf '%s' "$entry" | jq -r '.metadata.container.tags | join(",")')
+            if printf '%s' "$tags" | tr ',' '\n' | grep -qxE "$(printf '%s' "$KEEP_TAGS" | tr ' ' '|')"; then
+              echo "skip ${tag}: version ${id} still carries ${tags}"
+              continue
+            fi
+            echo "delete ${tag}: version ${id} (tags: ${tags})"
+            gh api -X DELETE "/users/${OWNER}/packages/container/${PACKAGE}/versions/${id}"
+          done

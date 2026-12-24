@@ -15,6 +15,8 @@
 | `zjuaim/build/` | 本地镜像构建脚本 `build-image.sh` 与运行镜像 `Dockerfile` |
 | `.github/workflows/build-image.yml` | CI：前端 → 后端 → 镜像 → GHCR；插件打包为 artifact |
 | `.github/workflows/upstream-drift.yml` | 每周把我们的提交 rebase 到最新上游 tag 的探测 |
+| `.github/workflows/build-engines.yml` | 构建两个指纹引擎镜像并推 GHCR |
+| `.github/workflows/prune-packages.yml` | 清理 GHCR 上已废弃的镜像版本（固定清单，保护 latest/stable） |
 
 指纹检测引擎（Dubias + Veridrop）是独立的部署组件：**构建配方**在
 `zjuaim/engines/fingerprint-engines/`（几十 KB），镜像由 CI 推到 GHCR，部署即
