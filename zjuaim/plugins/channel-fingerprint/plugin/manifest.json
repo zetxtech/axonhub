@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "zjuaim.channel-fingerprint",
   "name": "渠道指纹检测",
-  "version": "0.3.3",
-  "description": "渠道指纹检测（连接器）：插件页做本地客观快检（分词器指纹、函数调用、结构化输出、流式/计费/协议字段等）；Dubias 数字指纹（参考库比对）与 Veridrop 协议检测由独立的服务器侧引擎执行，插件只把探测请求发到配置的服务地址（dubiasURL / veridropURL 可在插件配置里改，留空用默认自托管地址）。引擎不可用时本地快检照常，报告里标注不可用。",
+  "version": "0.3.4",
+  "description": "一键探测渠道+模型的真伪：本地客观快检（分词器指纹、函数调用、结构化输出、流式/计费/协议字段等），并可调用服务器侧引擎做 Dubias 数字指纹（83 模型参考库）与 Veridrop 协议检测，输出带证据的判定报告。",
   "axonhubVersion": "^1.0.0",
   "pluginApiVersion": 1,
   "permissions": [
