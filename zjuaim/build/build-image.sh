@@ -34,7 +34,8 @@ done
 
 GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
-VERSION="${VERSION:-$(git describe --tags --always 2>/dev/null || echo dev)}"
+VERSION="${VERSION:-$(cat "$REPO/internal/build/VERSION")}"
+COMMIT="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [[ "$WORK_DIR" != /* ]]; then WORK_DIR="$REPO/$WORK_DIR"; fi
 SRC="$WORK_DIR/src"
 DOCKERFILE="$REPO/zjuaim/build/Dockerfile"
@@ -74,13 +75,18 @@ docker run --rm \
   -v "$WORK_DIR/.cache/gomod":/go/pkg/mod \
   -v "$WORK_DIR/.cache/gobuild":/root/.cache/go-build \
   -w /build \
-  -e GOPROXY="$GOPROXY" -e CGO_ENABLED=0 -e VERSION="$VERSION" -e SKIP_VERIFY="$SKIP_VERIFY" \
+  -e GOPROXY="$GOPROXY" -e CGO_ENABLED=0 -e VERSION="$VERSION" -e COMMIT="$COMMIT" -e SKIP_VERIFY="$SKIP_VERIFY" \
   golang:1.27.5-alpine3.24 sh -c '
     set -e
     go build -tags=nomsgpack -ldflags "-s -w \
       -X github.com/looplj/axonhub/internal/build.Version=$VERSION \
+      -X github.com/looplj/axonhub/internal/build.Commit=$COMMIT \
       -X github.com/looplj/axonhub/internal/build.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
       -o axonhub ./cmd/axonhub
+    case "$VERSION" in
+      *[0-9].[0-9].[0-9]*) ;;
+      *) echo "build version is not a semver: $VERSION" >&2; exit 1 ;;
+    esac
     if [ "$SKIP_VERIFY" != "1" ]; then
       ./scripts/verify-go-sse-dependency-test.sh
       ./scripts/verify-go-sse-dependency.sh ./axonhub

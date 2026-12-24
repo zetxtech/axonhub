@@ -55,10 +55,20 @@ jobs:
 
       - name: Build backend
         run: |
+          # build.Version must stay a semver: the plugin market and the plugin
+          # manifest compatibility checks parse it, and a branch name makes them
+          # reject every entry. The version file holds the upstream release we are
+          # based on; the commit goes into Commit and the image tags.
+          VERSION="$(cat internal/build/VERSION)"
           CGO_ENABLED=0 go build -tags=nomsgpack -ldflags "-s -w \
-            -X github.com/looplj/axonhub/internal/build.Version=${GITHUB_REF_NAME} \
+            -X github.com/looplj/axonhub/internal/build.Version=${VERSION} \
+            -X github.com/looplj/axonhub/internal/build.Commit=${GITHUB_SHA::7} \
             -X github.com/looplj/axonhub/internal/build.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             -o zjuaim/build/axonhub ./cmd/axonhub
+          ./zjuaim/build/axonhub version | grep -qE '[0-9]+\.[0-9]+\.[0-9]+' || {
+            echo "build version is not a semver: $(./zjuaim/build/axonhub version)" >&2
+            exit 1
+          }
           ./scripts/verify-go-sse-dependency-test.sh
           ./scripts/verify-go-sse-dependency.sh ./zjuaim/build/axonhub
 
