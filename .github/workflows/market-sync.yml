@@ -23,7 +23,7 @@ jobs:
         with:
           # the scheduled trigger runs on the repository default branch, so pin
           # the branch that actually serves the market index
-          ref: zj/prod
+          ref: stable
 
       - name: Regenerate the market registry
         run: python3 zjuaim/tools/market/sync-registry.py

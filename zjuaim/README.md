@@ -31,7 +31,7 @@
 
 ### CI（GitHub Actions）
 
-push 到 `zj/prod`（或 `v*` tag、手动 `workflow_dispatch`）触发 `build-image.yml`：
+push 到 `stable`（或 `v*` tag、手动 `workflow_dispatch`）触发 `build-image.yml`：
 
 - 缓存：`actions/setup-go`（Go module + build cache）、`actions/setup-node`（pnpm store）、
   `docker/build-push-action`（`type=gha` 层缓存）
@@ -57,7 +57,7 @@ go -C cmd/pack-plugin run . "$PWD/zjuaim/plugins/image-agent/plugin" \
 ## 插件市场
 
 本仓库自带市场索引：`zjuaim/plugins/registry.json`。`internal/server/plugin/market.go` 的
-`MarketIndexURL` 指向它（`raw.githubusercontent.com/zetxtech/axonhub/zj/prod/...`），因此：
+`MarketIndexURL` 指向它（`raw.githubusercontent.com/zetxtech/axonhub/stable/...`），因此：
 我们的两个插件与上游社区插件一起出现在控制台「插件市场」里，市场安装会下载本仓库
 `zjuaim/plugins/*/dist/` 下的包并按索引里的 sha256 校验。（索引与包都在 GitHub 上，运行时
 自动走 `gh-proxy.com` 镜像。）
@@ -74,20 +74,20 @@ git add -A zjuaim/plugins && git commit -m "..." && git push     # 推送后市�
 `sync-registry.py` 会把上游社区条目一起并入（默认经 gh-proxy 拉取
 `looplj/axonhub-plugins` 的 registry），所以我们的市场是「上游 + 我们」的超集；上游新增插件由
 `.github/workflows/market-sync.yml` 每周同步（该定时任务只在默认分支上触发，把默认分支设为
-`zj/prod` 后才会自动跑，也可以手动 dispatch）。
+`stable` 后才会自动跑，也可以手动 dispatch）。
 
 ## 推送与上游同步
 
 ```bash
 # 推到一个新仓库，或先点 GitHub 的 Fork 再推到自己的 fork（仓库名需为 axonhub）
 git remote add origin git@github.com:<owner>/axonhub.git
-git push -u origin zj/prod
+git push -u origin stable
 
 # 同步上游（根提交是快照导入，--onto 会重放我们的提交）
 git remote add upstream https://github.com/looplj/axonhub.git
 git fetch upstream --tags
 BASE=$(git rev-list --max-parents=0 HEAD)      # 首次；之后用上一个上游基点 tag
-git rebase --onto v1.0.0-rc.7 "$BASE" zj/prod
+git rebase --onto v1.0.0-rc.7 "$BASE" stable
 ```
 
 `upstream-drift.yml` 每周自动做同样的探测：干净则绿，有冲突则红并把冲突文件写进

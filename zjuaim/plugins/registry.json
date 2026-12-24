@@ -8,7 +8,7 @@
       "versions": [
         {
           "version": "0.3.2",
-          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/zj/prod/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.3.2.axplugin",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.3.2.axplugin",
           "sha256": "8a41fe8030f8cfa31f92fab92863100a9b35eeced41fbaf68a36e52564af4483",
           "axonhubVersion": "^1.0.0"
         }
@@ -21,7 +21,7 @@
       "versions": [
         {
           "version": "0.3.0",
-          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/zj/prod/zjuaim/plugins/image-agent/dist/zjuaim.image-agent-0.3.0.axplugin",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/image-agent/dist/zjuaim.image-agent-0.3.0.axplugin",
           "sha256": "8f9caa06c64dad8540305c88999d8a07d173712998292670c9901fe04e4b20a7",
           "axonhubVersion": "^1.0.0"
         }

@@ -2,7 +2,7 @@ name: build-image
 
 on:
   push:
-    branches: [zj/prod]
+    branches: [stable]
     tags: ['v*']
   workflow_dispatch:
 
@@ -82,7 +82,7 @@ jobs:
             type=ref,event=branch
             type=ref,event=tag
             type=sha,format=short
-            type=raw,value=latest,enable=${{ github.ref_name == 'zj/prod' }}
+            type=raw,value=latest,enable=${{ github.ref_name == 'stable' }}
 
       - name: Build and push image
         uses: docker/build-push-action@v6

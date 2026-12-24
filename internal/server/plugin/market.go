@@ -25,7 +25,7 @@ const (
 	// registry (zjuaim/plugins/registry.json) so the ZJUAIM plugins are offered
 	// next to the upstream community entries, which the registry mirrors.
 	// zjuaim/tools/market/sync-registry.py regenerates it.
-	MarketIndexURL = "https://raw.githubusercontent.com/zetxtech/axonhub/zj/prod/zjuaim/plugins/registry.json"
+	MarketIndexURL = "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/registry.json"
 
 	marketIndexMaxBytes = 1 << 20
 	marketIndexTTL      = 5 * time.Minute
