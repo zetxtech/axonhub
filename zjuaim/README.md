@@ -50,8 +50,10 @@ zjuaim/build/build-image.sh --tag looplj/axonhub:v1.0.0-rc.6-zjuaim3
 ### 打包插件（本地）
 
 ```bash
-go -C cmd/pack-plugin run . "$PWD/zjuaim/plugins/image-agent/plugin" \
-  -o "$PWD/zjuaim/plugins/image-agent/dist/zjuaim.image-agent-0.3.0.axplugin"
+# --user 避免容器以 root 写包文件（否则要 sudo 改属主）
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOPROXY=https://goproxy.cn,direct \
+  -v "$PWD":/src -w /src golang:1.27.5-alpine3.24 \
+  sh -c 'go -C cmd/pack-plugin run . /src/zjuaim/plugins/<插件>/plugin -o /src/zjuaim/plugins/<插件>/dist/<id>-<版本>.axplugin'
 ```
 
 ## 插件市场
@@ -75,6 +77,18 @@ git add -A zjuaim/plugins && git commit -m "..." && git push     # 推送后市�
 `looplj/axonhub-plugins` 的 registry），所以我们的市场是「上游 + 我们」的超集；上游新增插件由
 `.github/workflows/market-sync.yml` 每周同步（该定时任务只在默认分支上触发，把默认分支设为
 `stable` 后才会自动跑，也可以手动 dispatch）。
+
+## 架构：连接器与服务分离
+
+- **插件 = 连接器**：`zjuaim.channel-fingerprint` 与 `zjuaim.image-agent` 都跑在 AxonHub 的
+  JS 沙箱里，只做编排（本地快检、请求改写、报告、KV）。第三方检测/生图等耗时工作由
+  **独立部署的服务或上游 API** 完成。
+- **服务地址可配**：指纹插件的 Dubias / Veridrop 引擎地址在插件配置里改
+  （`dubiasURL` / `veridropURL`），插件页会显示当前生效地址；引擎不可用时本地快检照常。
+- **引擎不在本仓库**：上游 `Ikaleio/dubias`（MIT）与 `mintpopai/mintpop-veridrop`（AGPL-3.0）
+  都没有现成镜像，我们只维护薄封装与构建配方，由运维方单独保管。
+- **插件不能自动部署服务**：AxonHub 插件沙箱没有执行命令 / 启动进程 / 访问 docker 的能力，
+  这是刻意的安全边界；"装齐服务"只能在部署层做（镜像 + compose pull/up）。
 
 ## 推送与上游同步
 

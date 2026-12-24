@@ -14,9 +14,17 @@ AxonHub 插件：一键探测某个渠道 + 某个模型的真伪。页面在控
 | Dubias 数字指纹 | 服务器侧 fp-dubias（lmfpd-sdk，83 模型参考库） | 让模型即兴写 292–332 个整数 ×3 轮，与参考库比 Hellinger/有序分块/排序特征 | 生成费用极小，约 30–120 秒 |
 | Veridrop 协议检测 | 服务器侧 fp-veridrop（mintpop-veridrop 自托管） | 12 项协议/行为检查；Claude 协议含 thinking 服务端加密签名（中转无法伪造） | 约 $0.05–0.5 由渠道 Key 支付，30–75 秒 |
 
-引擎地址可通过插件配置修改（`dubiasURL` / `veridropURL`）。默认指向生产实例的
-`https://aiapi.zjuaim.com/fp-dubias` 与 `/fp-veridrop`；部署到其它实例时改成自己的地址。
-服务器侧引擎在本仓库 `engines/fingerprint-engines/`（见其 README）。
+## 架构：插件只是连接器
+
+- 插件本身**不执行**服务器侧检测：它是连接器，负责编排探针、渲染报告、存 KV。
+- `Dubias` 与 `Veridrop` 是**独立部署的服务**（各自一个 docker 服务，独立于 AxonHub 与本仓库）。
+  插件只把探测请求发到配置的地址，**引擎不可用时本地快检照常**，报告里标注该段不可用。
+- 引擎地址在插件配置里改（`dubiasURL` / `veridropURL`，留空用默认）；插件页「检测引擎」处会显示
+  当前生效的两个地址及其来源（插件配置 / 默认）。默认指向生产实例的
+  `https://aiapi.zjuaim.com/fp-dubias` 与 `/fp-veridrop`；部署到其它实例时改成自己的地址。
+- 引擎源码与构建配方**不在本仓库**：上游 `Ikaleio/dubias`（MIT，参考库）与
+  `mintpopai/mintpop-veridrop`（AGPL-3.0）都没有现成的镜像或 Dockerfile，我们只维护自己的
+  薄封装（sidecar）与其构建配方，由运维方单独保管。
 
 ## 实测样本（2026-12-17）
 

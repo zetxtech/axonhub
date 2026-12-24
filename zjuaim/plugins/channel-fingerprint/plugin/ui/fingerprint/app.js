@@ -1906,6 +1906,16 @@ async function boot() {
     $("#headers-input").value = state.config.extraHeaders.join("\n");
   }
 
+  const dubiasURL = (state.config.dubiasURL || DEFAULT_DUBIAS_URL).replace(/\/+$/, "");
+  const veridropURL = (state.config.veridropURL || DEFAULT_VERIDROP_URL).replace(/\/+$/, "");
+  const endpoints = $("#engine-endpoints");
+  if (endpoints) {
+    endpoints.textContent =
+      `Dubias：${dubiasURL}（${state.config.dubiasURL ? "插件配置" : "默认"}） · ` +
+      `Veridrop：${veridropURL}（${state.config.veridropURL ? "插件配置" : "默认"}）` +
+      " · 地址在插件配置里修改（dubiasURL / veridropURL）";
+  }
+
   $("#run-button").addEventListener("click", () => run().catch((error) => {
     state.running = false;
     $("#run-button").disabled = false;
