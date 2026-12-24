@@ -22,6 +22,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/objects"
+	"github.com/looplj/axonhub/internal/pkg/xcache"
 	"github.com/looplj/axonhub/internal/server/biz"
 	rt "github.com/looplj/axonhub/internal/server/realtime"
 	"github.com/looplj/axonhub/llm"
@@ -197,7 +198,7 @@ func TestAutomaticRealtimeTurnChecksRequestQuota(t *testing.T) {
 	system := newTestSystemService(db)
 	service := &RealtimeService{
 		Channels: channels,
-		Quota:    biz.NewQuotaService(db, system),
+		Quota:    biz.NewQuotaService(db, system, nil),
 		Usage:    biz.NewUsageLogService(db, system, channels),
 		Requests: newTestRequestServiceForChannels(db, system),
 	}
@@ -231,6 +232,74 @@ func TestAutomaticRealtimeTurnChecksRequestQuota(t *testing.T) {
 
 	_, err = c.Server([]byte(`{"type":"response.created","response":{"id":"r2"}}`))
 	require.ErrorIs(t, err, rt.ErrQuotaExceeded, "an automatic turn without a client reservation must check request quota")
+}
+
+func TestAutomaticRealtimeTurnChecksProjectQuota(t *testing.T) {
+	ctx, db := setupTest(t)
+	projectRow := db.Project.Create().
+		SetName("automatic-realtime-project-quota").
+		SetQuota(&objects.APIKeyQuota{
+			Requests: lo.ToPtr(int64(1)),
+			Period:   objects.APIKeyQuotaPeriod{Type: objects.APIKeyQuotaPeriodTypeAllTime},
+		}).
+		SaveX(ctx)
+	ctx = contexts.WithProjectID(ctx, projectRow.ID)
+
+	// The API key has no profile quota: the project quota is the only limit.
+	key := db.APIKey.Create().SetName("automatic-realtime-project-quota").SetKey("synthetic-project-quota").SetProjectID(projectRow.ID).SetType("user").SaveX(ctx)
+	ctx = contexts.WithAPIKey(ctx, key)
+
+	channelRow := db.Channel.Create().SetType("openai").SetName("automatic-realtime-project-quota").SetBaseURL("https://api.openai.com/v1").SetCredentials(objects.ChannelCredentials{APIKey: "synthetic"}).SetSupportedModels([]string{"voice"}).SetDefaultTestModel("voice").SetStatus("enabled").SaveX(ctx)
+	channels := newTestChannelServiceForChannels(db)
+	channelService, err := channels.GetChannel(ctx, channelRow.ID)
+	require.NoError(t, err)
+	channels.SetEnabledChannelsForTest([]*biz.Channel{channelService})
+	system := newTestSystemService(db)
+
+	cacheConfig := xcache.Config{Mode: xcache.ModeMemory}
+	projects := biz.NewProjectService(biz.ProjectServiceParams{
+		CacheConfig: cacheConfig,
+		Ent:         db,
+		UserCache:   biz.NewUserCache(cacheConfig),
+	})
+
+	service := &RealtimeService{
+		Channels: channels,
+		Quota:    biz.NewQuotaService(db, system, projects),
+		Usage:    biz.NewUsageLogService(db, system, channels),
+		Requests: newTestRequestServiceForChannels(db, system),
+	}
+	price := objects.ModelPrice{}
+	for _, code := range objects.RealtimePriceItemCodes() {
+		rate := decimal.NewFromInt(1)
+		price.Items = append(price.Items, objects.ModelPriceItem{ItemCode: code, Pricing: objects.Pricing{Mode: objects.PricingModeUsagePerUnit, UsagePerUnit: &rate}})
+	}
+	state := rt.NewState()
+	require.NoError(t, state.Connecting())
+	require.NoError(t, state.ObserveServer("session.created"))
+	require.NoError(t, state.ObserveServer("session.updated"))
+	adapter, err := openairt.NewAdapter("gpt-realtime-2.1-mini")
+	require.NoError(t, err)
+	c := &RealtimeConversation{
+		service: service, ctx: ctx, state: state, adapter: adapter,
+		target: &RealtimeTarget{
+			Channel: &biz.Channel{Channel: channelRow}, Model: "gpt-realtime-2.1-mini", ClientModel: "voice",
+			APIFormat: llm.APIFormatOpenAIRealtimeWebSocket, APIKey: key,
+			Price: &biz.RealtimePriceSnapshot{Price: price, ReferenceID: "automatic-project-quota"},
+		},
+		started: time.Now(), responses: map[string]*realtimeResponse{}, lastCheck: time.Now(),
+	}
+	_, err = c.Client([]byte(`{"type":"response.create"}`))
+	require.NoError(t, err)
+	_, err = c.Server([]byte(`{"type":"response.created","response":{"id":"r1"}}`))
+	require.NoError(t, err)
+	_, err = c.Server([]byte(`{"type":"response.done","response":{"id":"r1","status":"completed","usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2,"input_token_details":{"text_tokens":1,"audio_tokens":0},"output_token_details":{"text_tokens":1,"audio_tokens":0}}}}`))
+	require.NoError(t, err)
+	require.Equal(t, 1, db.UsageLog.Query().CountX(ctx), "the first response should consume the only allowed project request")
+	require.Equal(t, 1, db.UsageLog.Query().FirstX(ctx).ProjectID, "the usage is recorded against the key's project")
+
+	_, err = c.Server([]byte(`{"type":"response.created","response":{"id":"r2"}}`))
+	require.ErrorIs(t, err, rt.ErrQuotaExceeded, "a second automatic turn must be rejected by the project request quota")
 }
 
 func TestQueuedResponseCreatedDuringSessionUpdate(t *testing.T) {

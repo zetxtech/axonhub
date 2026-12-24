@@ -36,6 +36,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/prompt"
 	"github.com/looplj/axonhub/internal/ent/promptprotectionrule"
 	"github.com/looplj/axonhub/internal/ent/providerquotastatus"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunk"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
@@ -97,6 +98,8 @@ type Client struct {
 	PromptProtectionRule *PromptProtectionRuleClient
 	// ProviderQuotaStatus is the client for interacting with the ProviderQuotaStatus builders.
 	ProviderQuotaStatus *ProviderQuotaStatusClient
+	// QuotaReservation is the client for interacting with the QuotaReservation builders.
+	QuotaReservation *QuotaReservationClient
 	// Request is the client for interacting with the Request builders.
 	Request *RequestClient
 	// RequestBodyChunk is the client for interacting with the RequestBodyChunk builders.
@@ -155,6 +158,7 @@ func (c *Client) init() {
 	c.Prompt = NewPromptClient(c.config)
 	c.PromptProtectionRule = NewPromptProtectionRuleClient(c.config)
 	c.ProviderQuotaStatus = NewProviderQuotaStatusClient(c.config)
+	c.QuotaReservation = NewQuotaReservationClient(c.config)
 	c.Request = NewRequestClient(c.config)
 	c.RequestBodyChunk = NewRequestBodyChunkClient(c.config)
 	c.RequestBodyChunkRef = NewRequestBodyChunkRefClient(c.config)
@@ -280,6 +284,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Prompt:                   NewPromptClient(cfg),
 		PromptProtectionRule:     NewPromptProtectionRuleClient(cfg),
 		ProviderQuotaStatus:      NewProviderQuotaStatusClient(cfg),
+		QuotaReservation:         NewQuotaReservationClient(cfg),
 		Request:                  NewRequestClient(cfg),
 		RequestBodyChunk:         NewRequestBodyChunkClient(cfg),
 		RequestBodyChunkRef:      NewRequestBodyChunkRefClient(cfg),
@@ -332,6 +337,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Prompt:                   NewPromptClient(cfg),
 		PromptProtectionRule:     NewPromptProtectionRuleClient(cfg),
 		ProviderQuotaStatus:      NewProviderQuotaStatusClient(cfg),
+		QuotaReservation:         NewQuotaReservationClient(cfg),
 		Request:                  NewRequestClient(cfg),
 		RequestBodyChunk:         NewRequestBodyChunkClient(cfg),
 		RequestBodyChunkRef:      NewRequestBodyChunkRefClient(cfg),
@@ -378,9 +384,9 @@ func (c *Client) Use(hooks ...Hook) {
 		c.DataStorage, c.Invitation, c.Model, c.OIDCIdentity, c.Plugin,
 		c.PluginSchedule, c.PluginScheduleRun, c.PluginStorage, c.PluginTableOperation,
 		c.PluginTableStorage, c.Project, c.Prompt, c.PromptProtectionRule,
-		c.ProviderQuotaStatus, c.Request, c.RequestBodyChunk, c.RequestBodyChunkRef,
-		c.RequestExecution, c.Role, c.System, c.Thread, c.Trace, c.UsageLog, c.User,
-		c.UserProject, c.UserRole,
+		c.ProviderQuotaStatus, c.QuotaReservation, c.Request, c.RequestBodyChunk,
+		c.RequestBodyChunkRef, c.RequestExecution, c.Role, c.System, c.Thread, c.Trace,
+		c.UsageLog, c.User, c.UserProject, c.UserRole,
 	} {
 		n.Use(hooks...)
 	}
@@ -395,9 +401,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.DataStorage, c.Invitation, c.Model, c.OIDCIdentity, c.Plugin,
 		c.PluginSchedule, c.PluginScheduleRun, c.PluginStorage, c.PluginTableOperation,
 		c.PluginTableStorage, c.Project, c.Prompt, c.PromptProtectionRule,
-		c.ProviderQuotaStatus, c.Request, c.RequestBodyChunk, c.RequestBodyChunkRef,
-		c.RequestExecution, c.Role, c.System, c.Thread, c.Trace, c.UsageLog, c.User,
-		c.UserProject, c.UserRole,
+		c.ProviderQuotaStatus, c.QuotaReservation, c.Request, c.RequestBodyChunk,
+		c.RequestBodyChunkRef, c.RequestExecution, c.Role, c.System, c.Thread, c.Trace,
+		c.UsageLog, c.User, c.UserProject, c.UserRole,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -448,6 +454,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.PromptProtectionRule.mutate(ctx, m)
 	case *ProviderQuotaStatusMutation:
 		return c.ProviderQuotaStatus.mutate(ctx, m)
+	case *QuotaReservationMutation:
+		return c.QuotaReservation.mutate(ctx, m)
 	case *RequestMutation:
 		return c.Request.mutate(ctx, m)
 	case *RequestBodyChunkMutation:
@@ -3816,6 +3824,155 @@ func (c *ProviderQuotaStatusClient) mutate(ctx context.Context, m *ProviderQuota
 	}
 }
 
+// QuotaReservationClient is a client for the QuotaReservation schema.
+type QuotaReservationClient struct {
+	config
+}
+
+// NewQuotaReservationClient returns a client for the QuotaReservation from the given config.
+func NewQuotaReservationClient(c config) *QuotaReservationClient {
+	return &QuotaReservationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `quotareservation.Hooks(f(g(h())))`.
+func (c *QuotaReservationClient) Use(hooks ...Hook) {
+	c.hooks.QuotaReservation = append(c.hooks.QuotaReservation, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `quotareservation.Intercept(f(g(h())))`.
+func (c *QuotaReservationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.QuotaReservation = append(c.inters.QuotaReservation, interceptors...)
+}
+
+// Create returns a builder for creating a QuotaReservation entity.
+func (c *QuotaReservationClient) Create() *QuotaReservationCreate {
+	mutation := newQuotaReservationMutation(c.config, OpCreate)
+	return &QuotaReservationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of QuotaReservation entities.
+func (c *QuotaReservationClient) CreateBulk(builders ...*QuotaReservationCreate) *QuotaReservationCreateBulk {
+	return &QuotaReservationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *QuotaReservationClient) MapCreateBulk(slice any, setFunc func(*QuotaReservationCreate, int)) *QuotaReservationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &QuotaReservationCreateBulk{err: fmt.Errorf("calling to QuotaReservationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*QuotaReservationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &QuotaReservationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for QuotaReservation.
+func (c *QuotaReservationClient) Update() *QuotaReservationUpdate {
+	mutation := newQuotaReservationMutation(c.config, OpUpdate)
+	return &QuotaReservationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *QuotaReservationClient) UpdateOne(_m *QuotaReservation) *QuotaReservationUpdateOne {
+	mutation := newQuotaReservationMutation(c.config, OpUpdateOne, withQuotaReservation(_m))
+	return &QuotaReservationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *QuotaReservationClient) UpdateOneID(id int) *QuotaReservationUpdateOne {
+	mutation := newQuotaReservationMutation(c.config, OpUpdateOne, withQuotaReservationID(id))
+	return &QuotaReservationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for QuotaReservation.
+func (c *QuotaReservationClient) Delete() *QuotaReservationDelete {
+	mutation := newQuotaReservationMutation(c.config, OpDelete)
+	return &QuotaReservationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *QuotaReservationClient) DeleteOne(_m *QuotaReservation) *QuotaReservationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *QuotaReservationClient) DeleteOneID(id int) *QuotaReservationDeleteOne {
+	builder := c.Delete().Where(quotareservation.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &QuotaReservationDeleteOne{builder}
+}
+
+// Query returns a query builder for QuotaReservation.
+func (c *QuotaReservationClient) Query() *QuotaReservationQuery {
+	return &QuotaReservationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeQuotaReservation},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a QuotaReservation entity by its id.
+func (c *QuotaReservationClient) Get(ctx context.Context, id int) (*QuotaReservation, error) {
+	return c.Query().Where(quotareservation.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *QuotaReservationClient) GetX(ctx context.Context, id int) *QuotaReservation {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryRequest queries the request edge of a QuotaReservation.
+func (c *QuotaReservationClient) QueryRequest(_m *QuotaReservation) *RequestQuery {
+	query := (&RequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(quotareservation.Table, quotareservation.FieldID, id),
+			sqlgraph.To(request.Table, request.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, quotareservation.RequestTable, quotareservation.RequestColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *QuotaReservationClient) Hooks() []Hook {
+	return c.hooks.QuotaReservation
+}
+
+// Interceptors returns the client interceptors.
+func (c *QuotaReservationClient) Interceptors() []Interceptor {
+	return c.inters.QuotaReservation
+}
+
+func (c *QuotaReservationClient) mutate(ctx context.Context, m *QuotaReservationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&QuotaReservationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&QuotaReservationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&QuotaReservationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&QuotaReservationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown QuotaReservation mutation op: %q", m.Op())
+	}
+}
+
 // RequestClient is a client for the Request schema.
 type RequestClient struct {
 	config
@@ -4045,6 +4202,22 @@ func (c *RequestClient) QueryUsageLogs(_m *Request) *UsageLogQuery {
 			sqlgraph.From(request.Table, request.FieldID, id),
 			sqlgraph.To(usagelog.Table, usagelog.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, request.UsageLogsTable, request.UsageLogsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryQuotaReservations queries the quota_reservations edge of a Request.
+func (c *RequestClient) QueryQuotaReservations(_m *Request) *QuotaReservationQuery {
+	query := (&QuotaReservationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(request.Table, request.FieldID, id),
+			sqlgraph.To(quotareservation.Table, quotareservation.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, request.QuotaReservationsTable, request.QuotaReservationsColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -6042,17 +6215,17 @@ type (
 		ChannelModelPriceVersion, ChannelOverrideTemplate, ChannelProbe, DataStorage,
 		Invitation, Model, OIDCIdentity, Plugin, PluginSchedule, PluginScheduleRun,
 		PluginStorage, PluginTableOperation, PluginTableStorage, Project, Prompt,
-		PromptProtectionRule, ProviderQuotaStatus, Request, RequestBodyChunk,
-		RequestBodyChunkRef, RequestExecution, Role, System, Thread, Trace, UsageLog,
-		User, UserProject, UserRole []ent.Hook
+		PromptProtectionRule, ProviderQuotaStatus, QuotaReservation, Request,
+		RequestBodyChunk, RequestBodyChunkRef, RequestExecution, Role, System, Thread,
+		Trace, UsageLog, User, UserProject, UserRole []ent.Hook
 	}
 	inters struct {
 		APIKey, APIKeyProfileTemplate, Channel, ChannelModelPrice,
 		ChannelModelPriceVersion, ChannelOverrideTemplate, ChannelProbe, DataStorage,
 		Invitation, Model, OIDCIdentity, Plugin, PluginSchedule, PluginScheduleRun,
 		PluginStorage, PluginTableOperation, PluginTableStorage, Project, Prompt,
-		PromptProtectionRule, ProviderQuotaStatus, Request, RequestBodyChunk,
-		RequestBodyChunkRef, RequestExecution, Role, System, Thread, Trace, UsageLog,
-		User, UserProject, UserRole []ent.Interceptor
+		PromptProtectionRule, ProviderQuotaStatus, QuotaReservation, Request,
+		RequestBodyChunk, RequestBodyChunkRef, RequestExecution, Role, System, Thread,
+		Trace, UsageLog, User, UserProject, UserRole []ent.Interceptor
 	}
 )

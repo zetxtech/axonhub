@@ -770,6 +770,12 @@ type APIKeyProfileQuotaUsage {
   usage: APIKeyQuotaUsage!
 }
 
+type ProjectQuotaUsage {
+  quota: APIKeyQuota!
+  window: APIKeyQuotaWindow!
+  usage: APIKeyQuotaUsage!
+}
+
 input FetchModelsInput {
   proxy: ProxyConfigInput
   channelType: String!
@@ -1147,6 +1153,8 @@ type Mutation {
   updateProject(id: ID!, input: UpdateProjectInput!): Project!
   updateProjectStatus(id: ID!, status: ProjectStatus!): Project!
   updateProjectProfiles(id: ID!, input: UpdateProjectProfilesInput!): Project!
+  "Set or clear the project-level quota applied to every request billed to the project."
+  updateProjectQuota(id: ID!, quota: APIKeyQuotaInput): Project!
   deleteProject(id: ID!): Boolean!
 
   addUserToProject(input: AddUserToProjectInput!): UserProject!
@@ -1308,4 +1316,9 @@ extend type Query {
   Returns quota usage for profiles that have quota enabled for an API key.
   """
   apiKeyQuotaUsages(apiKeyId: ID!): [APIKeyProfileQuotaUsage!]!
+
+  """
+  Returns the quota usage of a project, or null when the project has no quota.
+  """
+  projectQuota(id: ID!): ProjectQuotaUsage
 }

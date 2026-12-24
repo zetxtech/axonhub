@@ -76,7 +76,8 @@ type Subject struct {
 | `request.failover`            | warning | `orchestrator/outbound.go` `NextChannel`：在 `CurrentCandidateIndex++` 之前记下当前渠道，切换成功后发布 | channel（切换前）, model, apiKey, project, request   | toChannelId, toChannelName, attempt                           |
 | `request.failed`              | error   | `orchestrator/orchestrator.go` `Process` 错误分支，`UpdateRequestStatusFromError` 之后                  | channel（最后一次）, model, apiKey, project, request | statusCode, errorType, errorMessage, attempts                 |
 | `request.completed`           | info    | 非流式 `persistRequest` 的 `OnInboundRawResponse`；流式 `InboundPersistentStream` 结束                  | channel, model, apiKey, project, request             | latencyMs, promptTokens, completionTokens, attempts, stream   |
-| `api_key.quota_exceeded`      | warning | `orchestrator/quota.go` `enforceQuota` 拒绝时                                                           | apiKey, project, model, request                      | profile, window                                               |
+| `api_key.quota_exceeded`      | warning | `orchestrator/quota.go` `enforceQuota`、`orchestrator/quota_reservation.go` 拒绝时                      | apiKey, project, model, request                      | profile, window                                               |
+| `project.quota_exceeded`      | warning | `orchestrator/quota.go` `enforceQuota`、`orchestrator/quota_reservation.go` 拒绝时                      | apiKey, project, model, request                      | window                                                        |
 
 仍只走现有 WebHook、本阶段不发布：
 

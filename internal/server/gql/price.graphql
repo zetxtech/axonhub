@@ -4,6 +4,7 @@ enum PricingMode {
   usage_per_unit
   usage_tiered
   usage_volume
+  expression
 }
 
 enum PriceItemCode {
@@ -11,6 +12,11 @@ enum PriceItemCode {
   completion_tokens
   prompt_cached_tokens
   prompt_write_cached_tokens
+  requests
+  audio_milliseconds
+  video_milliseconds
+  pages
+  characters
   realtime_input_text_tokens
   realtime_input_audio_tokens
   realtime_output_text_tokens
@@ -73,6 +79,7 @@ type Pricing {
   flatFee: Decimal
   usagePerUnit: Decimal
   usageTiered: TieredPricing
+  expression: String
 }
 
 type TieredPricing {
@@ -135,6 +142,7 @@ input PricingInput {
   flatFee: Decimal
   usagePerUnit: Decimal
   usageTiered: TieredPricingInput
+  expression: String
 }
 
 input TieredPricingInput {

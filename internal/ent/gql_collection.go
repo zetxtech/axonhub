@@ -2982,6 +2982,11 @@ func (_q *ProjectQuery) collectField(ctx context.Context, oneNode bool, opCtx *g
 				selectedFields = append(selectedFields, project.FieldProfiles)
 				fieldSeen[project.FieldProfiles] = struct{}{}
 			}
+		case "quota":
+			if _, ok := fieldSeen[project.FieldQuota]; !ok {
+				selectedFields = append(selectedFields, project.FieldQuota)
+				fieldSeen[project.FieldQuota] = struct{}{}
+			}
 		case "id":
 		case "__typename":
 		default:

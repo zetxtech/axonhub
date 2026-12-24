@@ -12,6 +12,8 @@ interface ProjectsContextType {
   setDeletingProject: (project: Project | null) => void;
   profilesProject: Project | null;
   setProfilesProject: (project: Project | null) => void;
+  quotaProject: Project | null;
+  setQuotaProject: (project: Project | null) => void;
   isCreateDialogOpen: boolean;
   setIsCreateDialogOpen: (open: boolean) => void;
 }
@@ -36,6 +38,7 @@ export default function ProjectsProvider({ children }: ProjectsProviderProps) {
   const [activatingProject, setActivatingProject] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [profilesProject, setProfilesProject] = useState<Project | null>(null);
+  const [quotaProject, setQuotaProject] = useState<Project | null>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
   return (
@@ -51,6 +54,8 @@ export default function ProjectsProvider({ children }: ProjectsProviderProps) {
         setDeletingProject,
         profilesProject,
         setProfilesProject,
+        quotaProject,
+        setQuotaProject,
         isCreateDialogOpen,
         setIsCreateDialogOpen,
       }}

@@ -33,6 +33,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/prompt"
 	"github.com/looplj/axonhub/internal/ent/promptprotectionrule"
 	"github.com/looplj/axonhub/internal/ent/providerquotastatus"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunk"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
@@ -126,6 +127,7 @@ func checkColumn(t, c string) error {
 			prompt.Table:                   prompt.ValidColumn,
 			promptprotectionrule.Table:     promptprotectionrule.ValidColumn,
 			providerquotastatus.Table:      providerquotastatus.ValidColumn,
+			quotareservation.Table:         quotareservation.ValidColumn,
 			request.Table:                  request.ValidColumn,
 			requestbodychunk.Table:         requestbodychunk.ValidColumn,
 			requestbodychunkref.Table:      requestbodychunkref.ValidColumn,

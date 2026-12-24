@@ -54,6 +54,8 @@ type Tx struct {
 	PromptProtectionRule *PromptProtectionRuleClient
 	// ProviderQuotaStatus is the client for interacting with the ProviderQuotaStatus builders.
 	ProviderQuotaStatus *ProviderQuotaStatusClient
+	// QuotaReservation is the client for interacting with the QuotaReservation builders.
+	QuotaReservation *QuotaReservationClient
 	// Request is the client for interacting with the Request builders.
 	Request *RequestClient
 	// RequestBodyChunk is the client for interacting with the RequestBodyChunk builders.
@@ -230,6 +232,7 @@ func (tx *Tx) init() {
 	tx.Prompt = NewPromptClient(tx.config)
 	tx.PromptProtectionRule = NewPromptProtectionRuleClient(tx.config)
 	tx.ProviderQuotaStatus = NewProviderQuotaStatusClient(tx.config)
+	tx.QuotaReservation = NewQuotaReservationClient(tx.config)
 	tx.Request = NewRequestClient(tx.config)
 	tx.RequestBodyChunk = NewRequestBodyChunkClient(tx.config)
 	tx.RequestBodyChunkRef = NewRequestBodyChunkRefClient(tx.config)

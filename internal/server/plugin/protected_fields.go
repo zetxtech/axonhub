@@ -66,13 +66,16 @@ var attemptProtocolControls = map[llm.APIFormat]protocolControls{
 	llm.APIFormatOpenAITranslation:     chatControls,
 	llm.APIFormatOpenAIModeration:      modelControls,
 	llm.APIFormatOpenAIAlphaSearch:     modelControls,
-	llm.APIFormatOpenAIDecisions:       chatControls,
-	llm.APIFormatJinaRerank:            modelControls,
-	llm.APIFormatJinaEmbedding:         modelControls,
-	llm.APIFormatTypeSafeSystemOne:     modelControls,
-	llm.APIFormatSeedanceVideo:         modelControls,
-	llm.APIFormatZenmuxVideo:           modelControls,
-	llm.APIFormatModelScopeImage:       modelControls,
+	// The tool kind travels in the request URL and the body carries no model
+	// field, so there is no routing control to reserve in the JSON body.
+	llm.APIFormatDeepSeekTools:     {},
+	llm.APIFormatOpenAIDecisions:   chatControls,
+	llm.APIFormatJinaRerank:        modelControls,
+	llm.APIFormatJinaEmbedding:     modelControls,
+	llm.APIFormatTypeSafeSystemOne: modelControls,
+	llm.APIFormatSeedanceVideo:     modelControls,
+	llm.APIFormatZenmuxVideo:       modelControls,
+	llm.APIFormatModelScopeImage:   modelControls,
 	// AI SDK formats are inbound-only today. Routing controls remain host-owned
 	// if a future outbound uses these formats.
 	llm.APIFormatAiSDKText:       chatControls,

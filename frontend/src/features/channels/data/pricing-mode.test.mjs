@@ -85,3 +85,43 @@ test('normal priced items still parse and keep their mode', () => {
   const parsed = channelModelPriceSchema.parse(price);
   assert.equal(parsed.price.items[1].pricing.mode, 'usage_per_unit');
 });
+
+test('unit based item codes parse with their pricing', () => {
+  const price = {
+    id: '1',
+    modelID: 'video-model',
+    price: {
+      items: [
+        { itemCode: 'requests', pricing: { mode: 'flat_fee', flatFee: '0.5' } },
+        { itemCode: 'video_milliseconds', pricing: { mode: 'usage_per_unit', usagePerUnit: '0.1' } },
+        { itemCode: 'pages', pricing: { mode: 'usage_per_unit', usagePerUnit: '0.000225' } },
+      ],
+    },
+  };
+
+  const parsed = channelModelPriceSchema.parse(price);
+  assert.deepEqual(
+    parsed.price.items.map((item) => item.itemCode),
+    ['requests', 'video_milliseconds', 'pages']
+  );
+});
+
+test('expression pricing keeps its expression and rejects an empty one', () => {
+  const expression = 'tier("characters", param("metadata.deepseek_tools.billable_characters") * 26.25)';
+  const parsed = channelModelPriceSchema.parse({
+    id: '1',
+    modelID: 'deepseek-tts',
+    price: { items: [{ itemCode: 'characters', pricing: { mode: 'expression', expression } }] },
+  });
+  assert.equal(parsed.price.items[0].pricing.expression, expression);
+
+  assert.throws(
+    () =>
+      channelModelPriceSchema.parse({
+        id: '1',
+        modelID: 'deepseek-tts',
+        price: { items: [{ itemCode: 'characters', pricing: { mode: 'expression' } }] },
+      }),
+    /expression is required/
+  );
+});

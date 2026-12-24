@@ -380,6 +380,11 @@ func (processor *ChatCompletionOrchestrator) Process(ctx context.Context, reques
 		// Rate limit tracking middleware for TPM and provider cooldown signals.
 		withRateLimitTracking(outbound, processor.rateLimitTracker),
 
+		// Hold the estimated cost of this request against the API key quota, and
+		// freeze the price of asynchronous video tasks before they leave.
+		reserveEstimatedQuota(inbound, processor.QuotaService, processor.UsageLogService),
+		captureVideoBilling(inbound, processor.UsageLogService),
+
 		// Response pass-through capture middlewares must be last in the outbound list
 		// so they run first in reverse order (before any other OnOutboundRawResponse/OnOutboundRawStream handlers).
 		captureRawProviderResponse(outbound),

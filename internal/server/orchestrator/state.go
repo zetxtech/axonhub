@@ -53,6 +53,9 @@ type PersistenceState struct {
 	// Persistence state
 	Request     *ent.Request
 	RequestExec *ent.RequestExecution
+	// VideoBillingAccepted records that the provider accepted an asynchronous
+	// video task, so its pre-charge stays held until settlement.
+	VideoBillingAccepted bool
 	// ExecutionHeaders holds the upstream response headers of the latest execution
 	// until that execution's terminal update writes them.
 	ExecutionHeaders *executionHeaderObserver

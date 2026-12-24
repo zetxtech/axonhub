@@ -158,7 +158,7 @@ func setupE2E(t *testing.T) e2eEnv {
 	t.Cleanup(apiKeySvc.Stop)
 	tmplSvc := biz.NewAPIKeyProfileTemplateService(biz.APIKeyProfileTemplateServiceParams{Ent: client})
 	systemSvc := biz.NewSystemService(biz.SystemServiceParams{Ent: client})
-	quotaSvc := biz.NewQuotaService(client, systemSvc)
+	quotaSvc := biz.NewQuotaService(client, systemSvc, nil)
 	authSvc := biz.NewAuthService(biz.AuthServiceParams{
 		SystemService: systemSvc, APIKeyService: apiKeySvc, Ent: client,
 	})

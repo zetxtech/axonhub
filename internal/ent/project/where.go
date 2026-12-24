@@ -360,6 +360,16 @@ func ProfilesNotNil() predicate.Project {
 	return predicate.Project(sql.FieldNotNull(FieldProfiles))
 }
 
+// QuotaIsNil applies the IsNil predicate on the "quota" field.
+func QuotaIsNil() predicate.Project {
+	return predicate.Project(sql.FieldIsNull(FieldQuota))
+}
+
+// QuotaNotNil applies the NotNil predicate on the "quota" field.
+func QuotaNotNil() predicate.Project {
+	return predicate.Project(sql.FieldNotNull(FieldQuota))
+}
+
 // HasUsers applies the HasEdge predicate on the "users" edge.
 func HasUsers() predicate.Project {
 	return predicate.Project(func(s *sql.Selector) {

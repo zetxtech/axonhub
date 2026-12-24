@@ -33,6 +33,8 @@ type Project struct {
 	Status project.Status `json:"status,omitempty"`
 	// Profiles holds the value of the "profiles" field.
 	Profiles *objects.ProjectProfiles `json:"profiles,omitempty"`
+	// Project-level quota applied to every request of the project. Null disables the project quota.
+	Quota *objects.APIKeyQuota `json:"quota,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ProjectQuery when eager-loading is set.
 	Edges        ProjectEdges `json:"edges"`
@@ -186,7 +188,7 @@ func (*Project) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case project.FieldProfiles:
+		case project.FieldProfiles, project.FieldQuota:
 			values[i] = new([]byte)
 		case project.FieldID, project.FieldDeletedAt:
 			values[i] = new(sql.NullInt64)
@@ -257,6 +259,14 @@ func (_m *Project) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.Profiles); err != nil {
 					return fmt.Errorf("unmarshal field profiles: %w", err)
+				}
+			}
+		case project.FieldQuota:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field quota", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Quota); err != nil {
+					return fmt.Errorf("unmarshal field quota: %w", err)
 				}
 			}
 		default:
@@ -370,6 +380,9 @@ func (_m *Project) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("profiles=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Profiles))
+	builder.WriteString(", ")
+	builder.WriteString("quota=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Quota))
 	builder.WriteByte(')')
 	return builder.String()
 }

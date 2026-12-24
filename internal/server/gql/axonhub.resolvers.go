@@ -633,6 +633,11 @@ func (r *mutationResolver) UpdateProjectProfiles(ctx context.Context, id objects
 	return r.projectService.UpdateProjectProfiles(ctx, id.ID, input)
 }
 
+// UpdateProjectQuota is the resolver for the updateProjectQuota field.
+func (r *mutationResolver) UpdateProjectQuota(ctx context.Context, id objects.GUID, quota *objects.APIKeyQuota) (*ent.Project, error) {
+	return r.projectService.UpdateProjectQuota(ctx, id.ID, quota)
+}
+
 // DeleteProject is the resolver for the deleteProject field.
 func (r *mutationResolver) DeleteProject(ctx context.Context, id objects.GUID) (bool, error) {
 	if err := r.projectService.DeleteProject(ctx, id.ID); err != nil {
@@ -1029,6 +1034,36 @@ func (r *queryResolver) APIKeyQuotaUsages(ctx context.Context, apiKeyID objects.
 	}
 
 	return result, nil
+}
+
+// ProjectQuota is the resolver for the projectQuota field.
+func (r *queryResolver) ProjectQuota(ctx context.Context, id objects.GUID) (*ProjectQuotaUsage, error) {
+	project, err := r.projectService.GetProjectByID(ctx, id.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get project: %w", err)
+	}
+
+	if project.Quota == nil {
+		return nil, nil
+	}
+
+	result, err := r.quotaService.GetProjectQuota(ctx, project.ID, project.Quota)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get project quota usage: %w", err)
+	}
+
+	return &ProjectQuotaUsage{
+		Quota: project.Quota,
+		Window: &APIKeyQuotaWindow{
+			Start: result.Window.Start,
+			End:   result.Window.End,
+		},
+		Usage: &APIKeyQuotaUsage{
+			RequestCount: int(result.Usage.RequestCount),
+			TotalTokens:  int(result.Usage.TotalTokens),
+			TotalCost:    result.Usage.TotalCost,
+		},
+	}, nil
 }
 
 // ID is the resolver for the id field.

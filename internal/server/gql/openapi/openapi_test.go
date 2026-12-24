@@ -163,7 +163,7 @@ func setupOpenAPI(t *testing.T, serviceAccountScopes []string) (*mutationResolve
 	})
 
 	systemSvc := biz.NewSystemService(biz.SystemServiceParams{Ent: client})
-	quotaSvc := biz.NewQuotaService(client, systemSvc)
+	quotaSvc := biz.NewQuotaService(client, systemSvc, nil)
 
 	resolver := &Resolver{
 		apiKeyService:                apiKeySvc,
@@ -811,7 +811,7 @@ func newOpenAPIGraphqlHandler(t *testing.T) *GraphqlHandler {
 
 	tmplSvc := biz.NewAPIKeyProfileTemplateService(biz.APIKeyProfileTemplateServiceParams{Ent: client})
 	systemSvc := biz.NewSystemService(biz.SystemServiceParams{Ent: client})
-	quotaSvc := biz.NewQuotaService(client, systemSvc)
+	quotaSvc := biz.NewQuotaService(client, systemSvc, nil)
 
 	return NewGraphqlHandlers(Dependencies{
 		Ent:                          client,

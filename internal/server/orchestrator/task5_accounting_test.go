@@ -435,7 +435,7 @@ func TestStreamDeliveryAccounting_AttributionAndQuota(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, client.Close()) })
 	ctx := authz.WithTestBypass(ent.NewContext(t.Context(), client))
 	_, requestService, systemService, usageService := setupTestServices(t, client)
-	quota := biz.NewQuotaService(client, systemService)
+	quota := biz.NewQuotaService(client, systemService, nil)
 	hooks := 0
 	usageService.OnUsageLogCreated = func() { hooks++ }
 	for i, counts := range []struct {

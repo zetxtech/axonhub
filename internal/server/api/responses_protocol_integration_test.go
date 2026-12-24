@@ -138,7 +138,7 @@ func newResponsesIntegrationFixture(t *testing.T, upstreamURL string, configure 
 	params := OpenAIHandlersParams{
 		ChannelService: channelService, ModelService: modelService, DefaultSelector: selector, RequestService: requestService,
 		SystemService: systemService, UsageLogService: usageLogService, PromptService: biz.NewPromptService(biz.PromptServiceParams{Ent: client}),
-		PromptProtectionRuleService: protection, QuotaService: biz.NewQuotaService(client, systemService), HttpClient: httpclient.NewHttpClient(),
+		PromptProtectionRuleService: protection, QuotaService: biz.NewQuotaService(client, systemService, nil), HttpClient: httpclient.NewHttpClient(),
 		LiveStreamRegistry: biz.NewLiveStreamRegistry(), ChannelLimiterManager: orchestrator.NewChannelLimiterManager(), Client: client,
 	}
 	return client, NewOpenAIHandlers(params), project

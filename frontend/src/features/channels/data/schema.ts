@@ -588,7 +588,7 @@ export const testChannelAPIKeysPayloadSchema = z.object({
 export type TestChannelAPIKeysPayload = z.infer<typeof testChannelAPIKeysPayloadSchema>;
 
 // Pricing Schemas
-export const pricingModeSchema = z.enum(['flat_fee', 'usage_per_unit', 'usage_tiered', 'usage_volume']);
+export const pricingModeSchema = z.enum(['flat_fee', 'usage_per_unit', 'usage_tiered', 'usage_volume', 'expression']);
 export type PricingMode = z.infer<typeof pricingModeSchema>;
 
 export const priceItemCodeSchema = z.enum([
@@ -596,6 +596,11 @@ export const priceItemCodeSchema = z.enum([
   'completion_tokens',
   'prompt_cached_tokens',
   'prompt_write_cached_tokens',
+  'requests',
+  'audio_milliseconds',
+  'video_milliseconds',
+  'pages',
+  'characters',
   'realtime_input_text_tokens',
   'realtime_input_audio_tokens',
   'realtime_output_text_tokens',
@@ -632,6 +637,7 @@ const pricingShapeSchema = z.object({
   flatFee: z.union([z.string(), z.number()]).nullable().optional(),
   usagePerUnit: z.union([z.string(), z.number()]).nullable().optional(),
   usageTiered: tieredPricingSchema.nullable().optional(),
+  expression: z.string().nullable().optional(),
 });
 
 // Validates the fields of a known mode. An empty/absent mode is skipped here;
@@ -644,6 +650,8 @@ const validateKnownPricingMode = (pricing: z.infer<typeof pricingShapeSchema>, p
     ctx.addIssue({ code: 'custom', message: 'usagePerUnit is required', path: [...path, 'usagePerUnit'] });
   } else if ((pricing.mode === 'usage_tiered' || pricing.mode === 'usage_volume') && !pricing.usageTiered) {
     ctx.addIssue({ code: 'custom', message: 'usageTiered is required', path: [...path, 'usageTiered'] });
+  } else if (pricing.mode === 'expression' && !pricing.expression?.trim()) {
+    ctx.addIssue({ code: 'custom', message: 'expression is required', path: [...path, 'expression'] });
   }
 };
 
@@ -654,6 +662,7 @@ export const pricingSchema = z
     flatFee: z.union([z.string(), z.number()]).nullable().optional(),
     usagePerUnit: z.union([z.string(), z.number()]).nullable().optional(),
     usageTiered: tieredPricingSchema.nullable().optional(),
+    expression: z.string().nullable().optional(),
   })
   .superRefine((pricing, ctx) => validateKnownPricingMode(pricing, [], ctx));
 export type Pricing = z.infer<typeof pricingSchema>;

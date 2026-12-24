@@ -28,6 +28,9 @@ const (
 	// e.g. tiers are [{upTo: 1000, pricePerUnit: $0.01}, {upTo: nil, pricePerUnit: $0.02}],
 	// if usage is 1,500 then all tokens are billed at $0.02 => (1500/1e6)*$0.02.
 	PricingModeVolume PricingMode = "usage_volume"
+
+	// PricingModeExpression evaluates a per-million-unit pricing expression.
+	PricingModeExpression PricingMode = "expression"
 )
 
 type Pricing struct {
@@ -43,6 +46,8 @@ type Pricing struct {
 	// Used by both UsageTiered and UsageVolume modes — they share the same data structure
 	// but differ in calculation logic.
 	UsageTiered *TieredPricing `json:"usageTiered,omitempty"`
+
+	Expression *string `json:"expression,omitempty"`
 }
 
 func (p *Pricing) Equals(other *Pricing) bool {
@@ -73,6 +78,11 @@ func (p *Pricing) Equals(other *Pricing) bool {
 		}
 	case PricingModeTiered, PricingModeVolume:
 		return p.UsageTiered.Equals(other.UsageTiered)
+	case PricingModeExpression:
+		if p.Expression == nil || other.Expression == nil {
+			return p.Expression == other.Expression
+		}
+		return *p.Expression == *other.Expression
 	}
 
 	return true
@@ -99,6 +109,13 @@ func (p *Pricing) Validate() error {
 
 		if err := p.UsageTiered.Validate(); err != nil {
 			return err
+		}
+	case PricingModeExpression:
+		if p.Expression == nil {
+			return fmt.Errorf("expression is required")
+		}
+		if err := ValidatePricingExpression(*p.Expression); err != nil {
+			return fmt.Errorf("expression: %w", err)
 		}
 	default:
 		return fmt.Errorf("unknown pricing mode: %s", p.Mode)
@@ -268,6 +285,12 @@ const (
 	// PriceItemCodeWriteCachedTokens is the price item code for the cached token write.
 	//nolint:gosec // not token.
 	PriceItemCodeWriteCachedTokens PriceItemCode = "prompt_write_cached_tokens"
+
+	PriceItemCodeRequests          PriceItemCode = "requests"
+	PriceItemCodeAudioMilliseconds PriceItemCode = "audio_milliseconds"
+	PriceItemCodeVideoMilliseconds PriceItemCode = "video_milliseconds"
+	PriceItemCodePages             PriceItemCode = "pages"
+	PriceItemCodeCharacters        PriceItemCode = "characters"
 
 	// PriceItemCodeRealtimeInputText is the first realtime price item code.
 	// The realtime codes bill a session by input/output modality.

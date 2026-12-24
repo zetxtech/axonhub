@@ -53,7 +53,11 @@ func (s *UsageLogService) computeUsageCost(ctx context.Context, channelID int, m
 	}
 
 	if modelPrice, ok := ch.cachedModelPrices[modelID]; ok {
-		items, total := ComputeUsageCost(usage, modelPrice.Price, time.Now())
+		items, total, err := ComputeUsageCostChecked(usage, modelPrice.Price, time.Now())
+		if err != nil {
+			log.Warn(ctx, "cannot calculate usage cost", log.Int("channel_id", channelID), log.String("model_id", modelID), log.Cause(err))
+			return nil, nil, ""
+		}
 
 		totalCost := total.InexactFloat64()
 		if log.DebugEnabled(ctx) {
@@ -74,7 +78,11 @@ func (s *UsageLogService) computeUsageCost(ctx context.Context, channelID int, m
 	// working when auto-configuration could not snapshot the price, for example
 	// when the model library price was added after the channel was created.
 	if price, ok := s.ChannelService.resolveModelLibraryPrice(ctx, modelID); ok {
-		items, total := ComputeUsageCost(usage, *price, time.Now())
+		items, total, err := ComputeUsageCostChecked(usage, *price, time.Now())
+		if err != nil {
+			log.Warn(ctx, "cannot calculate usage cost", log.Int("channel_id", channelID), log.String("model_id", modelID), log.Cause(err))
+			return nil, nil, ""
+		}
 		totalCost := total.InexactFloat64()
 
 		if log.DebugEnabled(ctx) {
@@ -90,6 +98,27 @@ func (s *UsageLogService) computeUsageCost(ctx context.Context, channelID int, m
 	}
 
 	return nil, nil, ""
+}
+
+// ResolveModelPrice returns the effective price and reference id for a channel
+// model, preferring the channel's explicit price and falling back to the model
+// library. It mirrors the resolution applied when usage logs are written, so
+// estimates and settlements agree on the same price.
+func (s *UsageLogService) ResolveModelPrice(ctx context.Context, channelID int, modelID string) (objects.ModelPrice, string, bool) {
+	ch := s.ChannelService.GetEnabledChannel(channelID)
+	if ch == nil {
+		return objects.ModelPrice{}, "", false
+	}
+
+	if entity, ok := ch.cachedModelPrices[modelID]; ok && entity != nil {
+		return entity.Price, entity.ReferenceID, true
+	}
+
+	if price, ok := s.ChannelService.resolveModelLibraryPrice(ctx, modelID); ok {
+		return *price, modelLibraryPriceReferenceID(modelID), true
+	}
+
+	return objects.ModelPrice{}, "", false
 }
 
 // InjectUsageCost writes AxonHub-calculated cost onto usage when a matching
@@ -128,8 +157,30 @@ type CreateUsageLogParams struct {
 	APIKeyID      *int
 }
 
+// usagePriceOverride pins the cost of one usage log to a price snapshot, so
+// deferred billing (asynchronous video tasks) keeps the price accepted earlier.
+type usagePriceOverride struct {
+	price       objects.ModelPrice
+	referenceID string
+}
+
 // CreateUsageLog creates a new usage log record from LLM response usage data.
 func (s *UsageLogService) CreateUsageLog(ctx context.Context, params CreateUsageLogParams) (*ent.UsageLog, error) {
+	return s.createUsageLog(ctx, params, nil)
+}
+
+// CreateUsageLogWithPrice creates a usage log using a fixed price snapshot
+// instead of the channel's current price.
+func (s *UsageLogService) CreateUsageLogWithPrice(
+	ctx context.Context,
+	params CreateUsageLogParams,
+	price objects.ModelPrice,
+	referenceID string,
+) (*ent.UsageLog, error) {
+	return s.createUsageLog(ctx, params, &usagePriceOverride{price: price, referenceID: referenceID})
+}
+
+func (s *UsageLogService) createUsageLog(ctx context.Context, params CreateUsageLogParams, override *usagePriceOverride) (*ent.UsageLog, error) {
 	if params.Usage == nil {
 		return nil, nil // No usage data to log
 	}
@@ -179,7 +230,21 @@ func (s *UsageLogService) CreateUsageLog(ctx context.Context, params CreateUsage
 		priceReferenceID string
 	)
 
-	costItems, totalCost, priceReferenceID = s.computeUsageCost(ctx, params.ChannelID, params.ActualModelID, params.Usage)
+	if override != nil {
+		items, total, err := ComputeUsageCostChecked(params.Usage, override.price, time.Now())
+		if err != nil {
+			log.Warn(ctx, "cannot calculate usage cost from price snapshot",
+				log.Int("channel_id", params.ChannelID),
+				log.String("model_id", params.ActualModelID),
+				log.Cause(err))
+		} else {
+			costItems = items
+			totalCost = lo.ToPtr(total.InexactFloat64())
+			priceReferenceID = override.referenceID
+		}
+	} else {
+		costItems, totalCost, priceReferenceID = s.computeUsageCost(ctx, params.ChannelID, params.ActualModelID, params.Usage)
+	}
 
 	mut = mut.
 		SetNillableTotalCost(totalCost).

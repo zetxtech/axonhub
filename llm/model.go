@@ -278,6 +278,8 @@ type Request struct {
 	// AlphaSearch is the raw Codex/CPA /v1/alpha/search request payload.
 	AlphaSearch *AlphaSearchRequest `json:"alpha_search_request,omitempty"`
 
+	DeepSeekTool *DeepSeekToolRequest `json:"deepseek_tool_request,omitempty"`
+
 	// Decisions is the raw OpenAI /v1/decisions request payload.
 	Decisions *DecisionsRequest `json:"decisions_request,omitempty"`
 
@@ -767,6 +769,8 @@ type Response struct {
 	// AlphaSearch is the raw Codex/CPA /v1/alpha/search response payload.
 	AlphaSearch *AlphaSearchResponse `json:"alpha_search_response,omitempty"`
 
+	DeepSeekTool *DeepSeekToolResponse `json:"deepseek_tool_response,omitempty"`
+
 	// Decisions is the raw OpenAI /v1/decisions response payload.
 	Decisions *DecisionsResponse `json:"decisions_response,omitempty"`
 
@@ -883,6 +887,10 @@ type RealtimeUsageDetails struct {
 
 type Usage struct {
 	Realtime *RealtimeUsageDetails `json:"realtime_details,omitempty"`
+
+	// Metering carries billing quantities that are not token counts. It is
+	// populated by trusted adapters and is never included in provider responses.
+	Metering *MeteringUsage `json:"-"`
 
 	// Number of tokens in the prompt, including cached tokens.
 	PromptTokens int64 `json:"prompt_tokens"`

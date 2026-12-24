@@ -51,6 +51,12 @@ func (Project) Fields() []ent.Field {
 			Annotations(
 				entgql.Skip(entgql.SkipMutationCreateInput, entgql.SkipMutationUpdateInput),
 			),
+		field.JSON("quota", &objects.APIKeyQuota{}).
+			Optional().
+			Comment("Project-level quota applied to every request of the project. Null disables the project quota.").
+			Annotations(
+				entgql.Skip(entgql.SkipMutationCreateInput, entgql.SkipMutationUpdateInput),
+			),
 	}
 }
 

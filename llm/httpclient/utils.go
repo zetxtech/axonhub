@@ -22,6 +22,13 @@ var maxRequestBodySize = 64 * 1024 * 1024
 var ErrRequestBodyTooLarge = errors.New("request body too large")
 
 func ReadHTTPRequest(rawReq *http.Request) (*Request, error) {
+	return ReadHTTPRequestWithLimit(rawReq, maxRequestBodySize)
+}
+
+func ReadHTTPRequestWithLimit(rawReq *http.Request, limit int) (*Request, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("request body limit must be positive")
+	}
 	req := &Request{
 		Method:     rawReq.Method,
 		URL:        rawReq.URL.String(),
@@ -36,13 +43,13 @@ func ReadHTTPRequest(rawReq *http.Request) (*Request, error) {
 		RawRequest: rawReq,
 	}
 
-	body, err := readLimited(rawReq.Body, maxRequestBodySize)
+	body, err := readLimited(rawReq.Body, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read request body: %w", err)
 	}
 
 	if len(body) > 0 {
-		body, err = decodeRequestBody(body, req.Headers)
+		body, err = decodeRequestBodyWithLimit(body, req.Headers, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -54,6 +61,10 @@ func ReadHTTPRequest(rawReq *http.Request) (*Request, error) {
 }
 
 func decodeRequestBody(body []byte, headers http.Header) ([]byte, error) {
+	return decodeRequestBodyWithLimit(body, headers, maxRequestBodySize)
+}
+
+func decodeRequestBodyWithLimit(body []byte, headers http.Header, limit int) ([]byte, error) {
 	contentEncoding := headers.Get("Content-Encoding")
 	if contentEncoding == "" {
 		return body, nil
@@ -72,7 +83,7 @@ func decodeRequestBody(body []byte, headers http.Header) ([]byte, error) {
 		}
 		defer reader.Close()
 
-		decoded, err := readLimited(reader, maxRequestBodySize)
+		decoded, err := readLimited(reader, limit)
 		if err != nil {
 			return nil, fmt.Errorf("failed to decompress gzip body: %w", err)
 		}
@@ -85,7 +96,7 @@ func decodeRequestBody(body []byte, headers http.Header) ([]byte, error) {
 	case "deflate":
 		// RFC 7230/2616 defines "deflate" as zlib (RFC 1950), but many clients send
 		// raw DEFLATE (RFC 1951). Try zlib first, fall back to raw DEFLATE.
-		decoded, err := decodeZlibOrFlate(body, maxRequestBodySize)
+		decoded, err := decodeZlibOrFlate(body, limit)
 		if err != nil {
 			return nil, fmt.Errorf("failed to decompress deflate body: %w", err)
 		}
@@ -103,7 +114,7 @@ func decodeRequestBody(body []byte, headers http.Header) ([]byte, error) {
 		defer decoder.Close()
 
 		decoderReader := decoder.IOReadCloser()
-		decoded, err := readLimited(decoderReader, maxRequestBodySize)
+		decoded, err := readLimited(decoderReader, limit)
 		closeErr := decoderReader.Close()
 		if err != nil {
 			return nil, fmt.Errorf("failed to decode zstd compressed body: %w", err)

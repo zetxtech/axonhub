@@ -141,6 +141,7 @@ func compatibleResponsesAPIFormat(format llm.APIFormat) string {
 func requiresExplicitEndpoint(requestType llm.RequestType) bool {
 	return requestType == llm.RequestTypeRealtime ||
 		requestType == llm.RequestTypeAlphaSearch ||
+		requestType == llm.RequestTypeDeepSeekTools ||
 		requestType == llm.RequestTypeDecisions ||
 		requestType == llm.RequestTypeSystemOne
 }

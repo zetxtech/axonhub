@@ -116,6 +116,12 @@ func (_c *ProjectCreate) SetProfiles(v *objects.ProjectProfiles) *ProjectCreate 
 	return _c
 }
 
+// SetQuota sets the "quota" field.
+func (_c *ProjectCreate) SetQuota(v *objects.APIKeyQuota) *ProjectCreate {
+	_c.mutation.SetQuota(v)
+	return _c
+}
+
 // AddUserIDs adds the "users" edge to the User entity by IDs.
 func (_c *ProjectCreate) AddUserIDs(ids ...int) *ProjectCreate {
 	_c.mutation.AddUserIDs(ids...)
@@ -424,6 +430,10 @@ func (_c *ProjectCreate) createSpec() (*Project, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Profiles(); ok {
 		_spec.SetField(project.FieldProfiles, field.TypeJSON, value)
 		_node.Profiles = value
+	}
+	if value, ok := _c.mutation.Quota(); ok {
+		_spec.SetField(project.FieldQuota, field.TypeJSON, value)
+		_node.Quota = value
 	}
 	if nodes := _c.mutation.UsersIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -741,6 +751,24 @@ func (u *ProjectUpsert) ClearProfiles() *ProjectUpsert {
 	return u
 }
 
+// SetQuota sets the "quota" field.
+func (u *ProjectUpsert) SetQuota(v *objects.APIKeyQuota) *ProjectUpsert {
+	u.Set(project.FieldQuota, v)
+	return u
+}
+
+// UpdateQuota sets the "quota" field to the value that was provided on create.
+func (u *ProjectUpsert) UpdateQuota() *ProjectUpsert {
+	u.SetExcluded(project.FieldQuota)
+	return u
+}
+
+// ClearQuota clears the value of the "quota" field.
+func (u *ProjectUpsert) ClearQuota() *ProjectUpsert {
+	u.SetNull(project.FieldQuota)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -881,6 +909,27 @@ func (u *ProjectUpsertOne) UpdateProfiles() *ProjectUpsertOne {
 func (u *ProjectUpsertOne) ClearProfiles() *ProjectUpsertOne {
 	return u.Update(func(s *ProjectUpsert) {
 		s.ClearProfiles()
+	})
+}
+
+// SetQuota sets the "quota" field.
+func (u *ProjectUpsertOne) SetQuota(v *objects.APIKeyQuota) *ProjectUpsertOne {
+	return u.Update(func(s *ProjectUpsert) {
+		s.SetQuota(v)
+	})
+}
+
+// UpdateQuota sets the "quota" field to the value that was provided on create.
+func (u *ProjectUpsertOne) UpdateQuota() *ProjectUpsertOne {
+	return u.Update(func(s *ProjectUpsert) {
+		s.UpdateQuota()
+	})
+}
+
+// ClearQuota clears the value of the "quota" field.
+func (u *ProjectUpsertOne) ClearQuota() *ProjectUpsertOne {
+	return u.Update(func(s *ProjectUpsert) {
+		s.ClearQuota()
 	})
 }
 
@@ -1190,6 +1239,27 @@ func (u *ProjectUpsertBulk) UpdateProfiles() *ProjectUpsertBulk {
 func (u *ProjectUpsertBulk) ClearProfiles() *ProjectUpsertBulk {
 	return u.Update(func(s *ProjectUpsert) {
 		s.ClearProfiles()
+	})
+}
+
+// SetQuota sets the "quota" field.
+func (u *ProjectUpsertBulk) SetQuota(v *objects.APIKeyQuota) *ProjectUpsertBulk {
+	return u.Update(func(s *ProjectUpsert) {
+		s.SetQuota(v)
+	})
+}
+
+// UpdateQuota sets the "quota" field to the value that was provided on create.
+func (u *ProjectUpsertBulk) UpdateQuota() *ProjectUpsertBulk {
+	return u.Update(func(s *ProjectUpsert) {
+		s.UpdateQuota()
+	})
+}
+
+// ClearQuota clears the value of the "quota" field.
+func (u *ProjectUpsertBulk) ClearQuota() *ProjectUpsertBulk {
+	return u.Update(func(s *ProjectUpsert) {
+		s.ClearQuota()
 	})
 }
 

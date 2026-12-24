@@ -112,6 +112,12 @@ func (Request) Fields() []ent.Field {
 		field.String("external_id").
 			Optional().
 			MaxLen(512),
+		field.JSON("video_billing", objects.VideoBillingSnapshot{}).
+			Optional().
+			Annotations(entgql.Skip()),
+		field.Bool("video_billing_pending").
+			Default(false).
+			Annotations(entgql.Skip()),
 		// The status of the request.
 		field.Enum("status").Values("pending", "processing", "completed", "failed", "canceled"),
 		// Whether the request is a streaming request
@@ -186,6 +192,8 @@ func (Request) Edges() []ent.Edge {
 				entgql.Skip(entgql.SkipMutationCreateInput, entgql.SkipMutationUpdateInput),
 				entgql.RelayConnection(),
 			),
+		edge.To("quota_reservations", QuotaReservation.Type).
+			Annotations(entgql.Skip(), entsql.OnDelete(entsql.Cascade)),
 	}
 }
 

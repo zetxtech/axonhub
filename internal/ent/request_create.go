@@ -15,6 +15,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/channel"
 	"github.com/looplj/axonhub/internal/ent/datastorage"
 	"github.com/looplj/axonhub/internal/ent/project"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
 	"github.com/looplj/axonhub/internal/ent/requestexecution"
@@ -249,6 +250,34 @@ func (_c *RequestCreate) SetNillableExternalID(v *string) *RequestCreate {
 	return _c
 }
 
+// SetVideoBilling sets the "video_billing" field.
+func (_c *RequestCreate) SetVideoBilling(v objects.VideoBillingSnapshot) *RequestCreate {
+	_c.mutation.SetVideoBilling(v)
+	return _c
+}
+
+// SetNillableVideoBilling sets the "video_billing" field if the given value is not nil.
+func (_c *RequestCreate) SetNillableVideoBilling(v *objects.VideoBillingSnapshot) *RequestCreate {
+	if v != nil {
+		_c.SetVideoBilling(*v)
+	}
+	return _c
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (_c *RequestCreate) SetVideoBillingPending(v bool) *RequestCreate {
+	_c.mutation.SetVideoBillingPending(v)
+	return _c
+}
+
+// SetNillableVideoBillingPending sets the "video_billing_pending" field if the given value is not nil.
+func (_c *RequestCreate) SetNillableVideoBillingPending(v *bool) *RequestCreate {
+	if v != nil {
+		_c.SetVideoBillingPending(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *RequestCreate) SetStatus(v request.Status) *RequestCreate {
 	_c.mutation.SetStatus(v)
@@ -465,6 +494,21 @@ func (_c *RequestCreate) AddUsageLogs(v ...*UsageLog) *RequestCreate {
 	return _c.AddUsageLogIDs(ids...)
 }
 
+// AddQuotaReservationIDs adds the "quota_reservations" edge to the QuotaReservation entity by IDs.
+func (_c *RequestCreate) AddQuotaReservationIDs(ids ...int) *RequestCreate {
+	_c.mutation.AddQuotaReservationIDs(ids...)
+	return _c
+}
+
+// AddQuotaReservations adds the "quota_reservations" edges to the QuotaReservation entity.
+func (_c *RequestCreate) AddQuotaReservations(v ...*QuotaReservation) *RequestCreate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddQuotaReservationIDs(ids...)
+}
+
 // Mutation returns the RequestMutation object of the builder.
 func (_c *RequestCreate) Mutation() *RequestMutation {
 	return _c.mutation
@@ -532,6 +576,10 @@ func (_c *RequestCreate) defaults() error {
 		v := request.DefaultRequestBodyChunked
 		_c.mutation.SetRequestBodyChunked(v)
 	}
+	if _, ok := _c.mutation.VideoBillingPending(); !ok {
+		v := request.DefaultVideoBillingPending
+		_c.mutation.SetVideoBillingPending(v)
+	}
 	if _, ok := _c.mutation.Stream(); !ok {
 		v := request.DefaultStream
 		_c.mutation.SetStream(v)
@@ -580,6 +628,9 @@ func (_c *RequestCreate) check() error {
 		if err := request.ExternalIDValidator(v); err != nil {
 			return &ValidationError{Name: "external_id", err: fmt.Errorf(`ent: validator failed for field "Request.external_id": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.VideoBillingPending(); !ok {
+		return &ValidationError{Name: "video_billing_pending", err: errors.New(`ent: missing required field "Request.video_billing_pending"`)}
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "Request.status"`)}
@@ -686,6 +737,14 @@ func (_c *RequestCreate) createSpec() (*Request, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ExternalID(); ok {
 		_spec.SetField(request.FieldExternalID, field.TypeString, value)
 		_node.ExternalID = value
+	}
+	if value, ok := _c.mutation.VideoBilling(); ok {
+		_spec.SetField(request.FieldVideoBilling, field.TypeJSON, value)
+		_node.VideoBilling = value
+	}
+	if value, ok := _c.mutation.VideoBillingPending(); ok {
+		_spec.SetField(request.FieldVideoBillingPending, field.TypeBool, value)
+		_node.VideoBillingPending = value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(request.FieldStatus, field.TypeEnum, value)
@@ -857,6 +916,22 @@ func (_c *RequestCreate) createSpec() (*Request, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(usagelog.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.QuotaReservationsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {
@@ -1045,6 +1120,36 @@ func (u *RequestUpsert) UpdateExternalID() *RequestUpsert {
 // ClearExternalID clears the value of the "external_id" field.
 func (u *RequestUpsert) ClearExternalID() *RequestUpsert {
 	u.SetNull(request.FieldExternalID)
+	return u
+}
+
+// SetVideoBilling sets the "video_billing" field.
+func (u *RequestUpsert) SetVideoBilling(v objects.VideoBillingSnapshot) *RequestUpsert {
+	u.Set(request.FieldVideoBilling, v)
+	return u
+}
+
+// UpdateVideoBilling sets the "video_billing" field to the value that was provided on create.
+func (u *RequestUpsert) UpdateVideoBilling() *RequestUpsert {
+	u.SetExcluded(request.FieldVideoBilling)
+	return u
+}
+
+// ClearVideoBilling clears the value of the "video_billing" field.
+func (u *RequestUpsert) ClearVideoBilling() *RequestUpsert {
+	u.SetNull(request.FieldVideoBilling)
+	return u
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (u *RequestUpsert) SetVideoBillingPending(v bool) *RequestUpsert {
+	u.Set(request.FieldVideoBillingPending, v)
+	return u
+}
+
+// UpdateVideoBillingPending sets the "video_billing_pending" field to the value that was provided on create.
+func (u *RequestUpsert) UpdateVideoBillingPending() *RequestUpsert {
+	u.SetExcluded(request.FieldVideoBillingPending)
 	return u
 }
 
@@ -1439,6 +1544,41 @@ func (u *RequestUpsertOne) UpdateExternalID() *RequestUpsertOne {
 func (u *RequestUpsertOne) ClearExternalID() *RequestUpsertOne {
 	return u.Update(func(s *RequestUpsert) {
 		s.ClearExternalID()
+	})
+}
+
+// SetVideoBilling sets the "video_billing" field.
+func (u *RequestUpsertOne) SetVideoBilling(v objects.VideoBillingSnapshot) *RequestUpsertOne {
+	return u.Update(func(s *RequestUpsert) {
+		s.SetVideoBilling(v)
+	})
+}
+
+// UpdateVideoBilling sets the "video_billing" field to the value that was provided on create.
+func (u *RequestUpsertOne) UpdateVideoBilling() *RequestUpsertOne {
+	return u.Update(func(s *RequestUpsert) {
+		s.UpdateVideoBilling()
+	})
+}
+
+// ClearVideoBilling clears the value of the "video_billing" field.
+func (u *RequestUpsertOne) ClearVideoBilling() *RequestUpsertOne {
+	return u.Update(func(s *RequestUpsert) {
+		s.ClearVideoBilling()
+	})
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (u *RequestUpsertOne) SetVideoBillingPending(v bool) *RequestUpsertOne {
+	return u.Update(func(s *RequestUpsert) {
+		s.SetVideoBillingPending(v)
+	})
+}
+
+// UpdateVideoBillingPending sets the "video_billing_pending" field to the value that was provided on create.
+func (u *RequestUpsertOne) UpdateVideoBillingPending() *RequestUpsertOne {
+	return u.Update(func(s *RequestUpsert) {
+		s.UpdateVideoBillingPending()
 	})
 }
 
@@ -2025,6 +2165,41 @@ func (u *RequestUpsertBulk) UpdateExternalID() *RequestUpsertBulk {
 func (u *RequestUpsertBulk) ClearExternalID() *RequestUpsertBulk {
 	return u.Update(func(s *RequestUpsert) {
 		s.ClearExternalID()
+	})
+}
+
+// SetVideoBilling sets the "video_billing" field.
+func (u *RequestUpsertBulk) SetVideoBilling(v objects.VideoBillingSnapshot) *RequestUpsertBulk {
+	return u.Update(func(s *RequestUpsert) {
+		s.SetVideoBilling(v)
+	})
+}
+
+// UpdateVideoBilling sets the "video_billing" field to the value that was provided on create.
+func (u *RequestUpsertBulk) UpdateVideoBilling() *RequestUpsertBulk {
+	return u.Update(func(s *RequestUpsert) {
+		s.UpdateVideoBilling()
+	})
+}
+
+// ClearVideoBilling clears the value of the "video_billing" field.
+func (u *RequestUpsertBulk) ClearVideoBilling() *RequestUpsertBulk {
+	return u.Update(func(s *RequestUpsert) {
+		s.ClearVideoBilling()
+	})
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (u *RequestUpsertBulk) SetVideoBillingPending(v bool) *RequestUpsertBulk {
+	return u.Update(func(s *RequestUpsert) {
+		s.SetVideoBillingPending(v)
+	})
+}
+
+// UpdateVideoBillingPending sets the "video_billing_pending" field to the value that was provided on create.
+func (u *RequestUpsertBulk) UpdateVideoBillingPending() *RequestUpsertBulk {
+	return u.Update(func(s *RequestUpsert) {
+		s.UpdateVideoBillingPending()
 	})
 }
 

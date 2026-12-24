@@ -184,7 +184,7 @@ func newRealtimeHTTPFixtureOptions(t *testing.T, maxDuration time.Duration, tran
 		}
 	}))
 	t.Cleanup(upstream.Close)
-	service := &orchestrator.RealtimeService{Transport: reconnectDialer{url: "ws" + strings.TrimPrefix(upstream.URL, "http"), err: dialError}, Channels: channels, Selector: orchestrator.NewDefaultSelector(channels, models, system), Usage: usage, Requests: requests, Auth: auth, Quota: biz.NewQuotaService(db, system)}
+	service := &orchestrator.RealtimeService{Transport: reconnectDialer{url: "ws" + strings.TrimPrefix(upstream.URL, "http"), err: dialError}, Channels: channels, Selector: orchestrator.NewDefaultSelector(channels, models, system), Usage: usage, Requests: requests, Auth: auth, Quota: biz.NewQuotaService(db, system, nil)}
 	h := &RealtimeHandlers{service: service, cache: cache, drained: make(chan struct{}), sessions: make(map[uint64]context.CancelFunc)}
 	close(h.drained)
 	router := gin.New()

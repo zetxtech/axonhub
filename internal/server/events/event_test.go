@@ -62,6 +62,7 @@ func TestOpenEventTypes(t *testing.T) {
 		"request.failed",
 		"request.completed",
 		"api_key.quota_exceeded",
+		"project.quota_exceeded",
 	}, []string{
 		TypeChannelAutoEnabled,
 		TypeChannelCredentialDisabled,
@@ -71,6 +72,7 @@ func TestOpenEventTypes(t *testing.T) {
 		TypeRequestFailed,
 		TypeRequestCompleted,
 		TypeAPIKeyQuotaExceeded,
+		TypeProjectQuotaExceeded,
 	})
 
 	types := OpenEventTypes()
@@ -83,6 +85,7 @@ func TestOpenEventTypes(t *testing.T) {
 		TypeRequestFailed,
 		TypeRequestCompleted,
 		TypeAPIKeyQuotaExceeded,
+		TypeProjectQuotaExceeded,
 	}, types)
 
 	types[0] = "mutated"

@@ -11,6 +11,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/channel"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestexecution"
+	"github.com/looplj/axonhub/internal/log"
 	"github.com/looplj/axonhub/llm"
 	"github.com/looplj/axonhub/llm/transformer"
 	zenmuxtransformer "github.com/looplj/axonhub/llm/transformer/zenmux"
@@ -74,6 +75,11 @@ func (s *VideoService) GetTask(ctx context.Context, requestID int) (*llm.Respons
 	// Always store the latest response snapshot.
 	if err := s.RequestService.UpdateRequestStatusExternalIDAndResponseBody(ctx, task, status, task.ExternalID, video.Video, nil, httpResp.Headers); err != nil {
 		// non-fatal: return data anyway
+	}
+
+	// The task may reach its terminal state on this poll; settle exactly once.
+	if _, err := s.SettleVideoBilling(ctx, task.ID); err != nil {
+		log.Warn(ctx, "Failed to settle video billing on poll", log.Int("request_id", task.ID), log.Cause(err))
 	}
 
 	return video, nil

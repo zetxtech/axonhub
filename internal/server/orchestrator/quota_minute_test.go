@@ -33,7 +33,7 @@ func TestChatCompletionOrchestrator_Process_MinuteQuotaExceeded(t *testing.T) {
 	project := createTestProject(t, ctx, client)
 	ch := createTestChannel(t, ctx, client)
 	channelService, requestService, systemService, usageLogService := setupTestServices(t, client)
-	quotaService := biz.NewQuotaService(client, systemService)
+	quotaService := biz.NewQuotaService(client, systemService, nil)
 
 	user, err := client.User.Create().
 		SetEmail("quota-test@example.com").

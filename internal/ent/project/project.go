@@ -33,6 +33,8 @@ const (
 	FieldStatus = "status"
 	// FieldProfiles holds the string denoting the profiles field in the database.
 	FieldProfiles = "profiles"
+	// FieldQuota holds the string denoting the quota field in the database.
+	FieldQuota = "quota"
 	// EdgeUsers holds the string denoting the users edge name in mutations.
 	EdgeUsers = "users"
 	// EdgeInvitations holds the string denoting the invitations edge name in mutations.
@@ -144,6 +146,7 @@ var Columns = []string{
 	FieldDescription,
 	FieldStatus,
 	FieldProfiles,
+	FieldQuota,
 }
 
 var (

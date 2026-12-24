@@ -244,7 +244,7 @@ func TestRealtimeReservedRequestDoesNotCancelItsOwnQuotaSlot(t *testing.T) {
 	key := db.APIKey.Create().SetName("quota").SetKey("synthetic-quota").SetProjectID(project.ID).SetType("user").SetProfiles(&objects.APIKeyProfiles{ActiveProfile: "one", Profiles: []objects.APIKeyProfile{{Name: "one", Quota: &objects.APIKeyQuota{Requests: lo.ToPtr(int64(1)), Period: objects.APIKeyQuotaPeriod{Type: objects.APIKeyQuotaPeriodTypeAllTime}}}}}).SaveX(ctx)
 	ctx = contexts.WithAPIKey(ctx, key)
 	system := newTestSystemService(db)
-	service := &RealtimeService{Quota: biz.NewQuotaService(db, system)}
+	service := &RealtimeService{Quota: biz.NewQuotaService(db, system, nil)}
 	require.NoError(t, service.checkQuota(ctx, key))
 	requests := newTestRequestServiceForChannels(db, system)
 	record, err := requests.CreateRealtimeRequest(ctx, "voice", 1, "rt-session-quota", objects.JSONRawMessage(`{}`))

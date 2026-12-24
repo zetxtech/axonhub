@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
 
 	"github.com/looplj/axonhub/internal/contexts"
@@ -274,6 +275,35 @@ func requireNoOrchestratorSecret(t *testing.T, event events.Event, secret string
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), secret)
 	require.NotContains(t, fmt.Sprintf("%#v", event), secret)
+}
+
+func TestProjectQuotaExceededEvent(t *testing.T) {
+	bus := events.NewBus()
+	defer bus.Close(context.Background())
+	received := subscribeOrchestratorEvent(t, bus, events.TypeProjectQuotaExceeded)
+
+	window := biz.QuotaWindow{Start: lo.ToPtr(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))}
+	state := &PersistenceState{
+		EventBus: bus,
+		APIKey:   &ent.APIKey{ID: 12, Name: "test-key", ProjectID: 34},
+		Request:  &ent.Request{ID: 56},
+	}
+	inbound := &PersistentInboundTransformer{state: state}
+	inbound.publishProjectQuotaExceeded(context.Background(), &llm.Request{Model: "test-model"}, window)
+
+	event := requireOrchestratorEvent(t, received)
+	require.Equal(t, events.TypeProjectQuotaExceeded, event.Type)
+	require.Equal(t, "test-model", event.Subject.Model)
+	require.Equal(t, &events.ProjectRef{ID: 34}, event.Subject.Project)
+	require.Equal(t, &events.RequestRef{ID: 56}, event.Subject.Request)
+	require.Equal(t, quotaWindowData(window), event.Data["window"])
+	require.NotContains(t, event.Data, "profile")
+
+	for _, inbound := range []*PersistentInboundTransformer{nil, {}, {state: &PersistenceState{}}} {
+		require.NotPanics(t, func() {
+			inbound.publishProjectQuotaExceeded(context.Background(), nil, window)
+		})
+	}
 }
 
 func TestStreamFailureEvents(t *testing.T) {

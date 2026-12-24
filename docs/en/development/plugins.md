@@ -27,6 +27,7 @@ The eight events:
 | `request.failed` | The request fails after its attempts |
 | `request.completed` | The request succeeds |
 | `api_key.quota_exceeded` | An API key exceeds its quota |
+| `project.quota_exceeded` | A project exceeds its quota |
 
 The event object uses camelCase. Credential events carry a fingerprint and a mask, never the credential text. Events do not include the request body or the response body. Delivery is at most once. A plugin does not receive an event it caused. `onEvent`'s return value is not applied; a throw or a timeout drops that delivery and does not retry it.
 
@@ -70,6 +71,7 @@ The subject column lists members that may be provided. A member can be absent wh
 | `request.failed` | `error` | `channel` (last channel), `model`, `apiKey`, `project`, `request` | `statusCode: number`, `errorType: string`, `errorMessage: string`, `attempts: number` |
 | `request.completed` | `info` | `channel`, `model`, `apiKey`, `project`, `request` | `latencyMs: number`, `promptTokens: number`, `completionTokens: number`, `attempts: number`, `stream: boolean` |
 | `api_key.quota_exceeded` | `warning` | `apiKey`, `project`, `model`, `request` | `profile: string` (quota profile name), `window: { start: string or null, end: string or null, endInclusive: boolean }` |
+| `project.quota_exceeded` | `warning` | `apiKey`, `project`, `model`, `request` | `window: { start: string or null, end: string or null, endInclusive: boolean }` (project quota) |
 
 `attempt` is the attempt number; `attempts` is the attempt count. An unavailable count is `0`. `statusCode` is `0` when no HTTP status is available; `errorType` is `""` when unavailable. Request error messages are truncated to 512 UTF-8 bytes. Token counts are `0` when usage is unavailable, which does not prove that no tokens were consumed. Quota window start/end values are UTC RFC 3339 timestamps; `null` means that side is unbounded, and endInclusive indicates whether the end boundary is included.
 

@@ -62,6 +62,10 @@ type Request struct {
 	ChannelID int `json:"channel_id,omitempty"`
 	// ExternalID holds the value of the "external_id" field.
 	ExternalID string `json:"external_id,omitempty"`
+	// VideoBilling holds the value of the "video_billing" field.
+	VideoBilling objects.VideoBillingSnapshot `json:"video_billing,omitempty"`
+	// VideoBillingPending holds the value of the "video_billing_pending" field.
+	VideoBillingPending bool `json:"video_billing_pending,omitempty"`
 	// Status holds the value of the "status" field.
 	Status request.Status `json:"status,omitempty"`
 	// Stream holds the value of the "stream" field.
@@ -108,15 +112,18 @@ type RequestEdges struct {
 	Channel *Channel `json:"channel,omitempty"`
 	// UsageLogs holds the value of the usage_logs edge.
 	UsageLogs []*UsageLog `json:"usage_logs,omitempty"`
+	// QuotaReservations holds the value of the quota_reservations edge.
+	QuotaReservations []*QuotaReservation `json:"quota_reservations,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [8]bool
+	loadedTypes [9]bool
 	// totalCount holds the count of the edges above.
 	totalCount [7]map[string]int
 
 	namedRequestBodyChunks map[string][]*RequestBodyChunkRef
 	namedExecutions        map[string][]*RequestExecution
 	namedUsageLogs         map[string][]*UsageLog
+	namedQuotaReservations map[string][]*QuotaReservation
 }
 
 // RequestBodyChunksOrErr returns the RequestBodyChunks value or an error if the edge
@@ -201,14 +208,23 @@ func (e RequestEdges) UsageLogsOrErr() ([]*UsageLog, error) {
 	return nil, &NotLoadedError{edge: "usage_logs"}
 }
 
+// QuotaReservationsOrErr returns the QuotaReservations value or an error if the edge
+// was not loaded in eager-loading.
+func (e RequestEdges) QuotaReservationsOrErr() ([]*QuotaReservation, error) {
+	if e.loadedTypes[8] {
+		return e.QuotaReservations, nil
+	}
+	return nil, &NotLoadedError{edge: "quota_reservations"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*Request) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case request.FieldRequestHeaders, request.FieldRequestBody, request.FieldResponseHeaders, request.FieldResponseBody, request.FieldResponseChunks:
+		case request.FieldRequestHeaders, request.FieldRequestBody, request.FieldResponseHeaders, request.FieldResponseBody, request.FieldResponseChunks, request.FieldVideoBilling:
 			values[i] = new([]byte)
-		case request.FieldRequestBodyChunked, request.FieldStream, request.FieldContentSaved:
+		case request.FieldRequestBodyChunked, request.FieldVideoBillingPending, request.FieldStream, request.FieldContentSaved:
 			values[i] = new(sql.NullBool)
 		case request.FieldID, request.FieldAPIKeyID, request.FieldUserID, request.FieldProjectID, request.FieldTraceID, request.FieldDataStorageID, request.FieldChannelID, request.FieldMetricsLatencyMs, request.FieldMetricsFirstTokenLatencyMs, request.FieldMetricsReasoningDurationMs, request.FieldContentStorageID:
 			values[i] = new(sql.NullInt64)
@@ -362,6 +378,20 @@ func (_m *Request) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ExternalID = value.String
 			}
+		case request.FieldVideoBilling:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field video_billing", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.VideoBilling); err != nil {
+					return fmt.Errorf("unmarshal field video_billing: %w", err)
+				}
+			}
+		case request.FieldVideoBillingPending:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field video_billing_pending", values[i])
+			} else if value.Valid {
+				_m.VideoBillingPending = value.Bool
+			}
 		case request.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field status", values[i])
@@ -487,6 +517,11 @@ func (_m *Request) QueryUsageLogs() *UsageLogQuery {
 	return NewRequestClient(_m.config).QueryUsageLogs(_m)
 }
 
+// QueryQuotaReservations queries the "quota_reservations" edge of the Request entity.
+func (_m *Request) QueryQuotaReservations() *QuotaReservationQuery {
+	return NewRequestClient(_m.config).QueryQuotaReservations(_m)
+}
+
 // Update returns a builder for updating this Request.
 // Note that you need to call Request.Unwrap() before calling this method if this Request
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -568,6 +603,12 @@ func (_m *Request) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("external_id=")
 	builder.WriteString(_m.ExternalID)
+	builder.WriteString(", ")
+	builder.WriteString("video_billing=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VideoBilling))
+	builder.WriteString(", ")
+	builder.WriteString("video_billing_pending=")
+	builder.WriteString(fmt.Sprintf("%v", _m.VideoBillingPending))
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
@@ -686,6 +727,30 @@ func (_m *Request) appendNamedUsageLogs(name string, edges ...*UsageLog) {
 		_m.Edges.namedUsageLogs[name] = []*UsageLog{}
 	} else {
 		_m.Edges.namedUsageLogs[name] = append(_m.Edges.namedUsageLogs[name], edges...)
+	}
+}
+
+// NamedQuotaReservations returns the QuotaReservations named value or an error if the edge was not
+// loaded in eager-loading with this name.
+func (_m *Request) NamedQuotaReservations(name string) ([]*QuotaReservation, error) {
+	if _m.Edges.namedQuotaReservations == nil {
+		return nil, &NotLoadedError{edge: name}
+	}
+	nodes, ok := _m.Edges.namedQuotaReservations[name]
+	if !ok {
+		return nil, &NotLoadedError{edge: name}
+	}
+	return nodes, nil
+}
+
+func (_m *Request) appendNamedQuotaReservations(name string, edges ...*QuotaReservation) {
+	if _m.Edges.namedQuotaReservations == nil {
+		_m.Edges.namedQuotaReservations = make(map[string][]*QuotaReservation)
+	}
+	if len(edges) == 0 {
+		_m.Edges.namedQuotaReservations[name] = []*QuotaReservation{}
+	} else {
+		_m.Edges.namedQuotaReservations[name] = append(_m.Edges.namedQuotaReservations[name], edges...)
 	}
 }
 

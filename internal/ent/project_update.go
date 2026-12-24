@@ -122,6 +122,18 @@ func (_u *ProjectUpdate) ClearProfiles() *ProjectUpdate {
 	return _u
 }
 
+// SetQuota sets the "quota" field.
+func (_u *ProjectUpdate) SetQuota(v *objects.APIKeyQuota) *ProjectUpdate {
+	_u.mutation.SetQuota(v)
+	return _u
+}
+
+// ClearQuota clears the value of the "quota" field.
+func (_u *ProjectUpdate) ClearQuota() *ProjectUpdate {
+	_u.mutation.ClearQuota()
+	return _u
+}
+
 // AddUserIDs adds the "users" edge to the User entity by IDs.
 func (_u *ProjectUpdate) AddUserIDs(ids ...int) *ProjectUpdate {
 	_u.mutation.AddUserIDs(ids...)
@@ -616,6 +628,12 @@ func (_u *ProjectUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ProfilesCleared() {
 		_spec.ClearField(project.FieldProfiles, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.Quota(); ok {
+		_spec.SetField(project.FieldQuota, field.TypeJSON, value)
+	}
+	if _u.mutation.QuotaCleared() {
+		_spec.ClearField(project.FieldQuota, field.TypeJSON)
 	}
 	if _u.mutation.UsersCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1227,6 +1245,18 @@ func (_u *ProjectUpdateOne) ClearProfiles() *ProjectUpdateOne {
 	return _u
 }
 
+// SetQuota sets the "quota" field.
+func (_u *ProjectUpdateOne) SetQuota(v *objects.APIKeyQuota) *ProjectUpdateOne {
+	_u.mutation.SetQuota(v)
+	return _u
+}
+
+// ClearQuota clears the value of the "quota" field.
+func (_u *ProjectUpdateOne) ClearQuota() *ProjectUpdateOne {
+	_u.mutation.ClearQuota()
+	return _u
+}
+
 // AddUserIDs adds the "users" edge to the User entity by IDs.
 func (_u *ProjectUpdateOne) AddUserIDs(ids ...int) *ProjectUpdateOne {
 	_u.mutation.AddUserIDs(ids...)
@@ -1751,6 +1781,12 @@ func (_u *ProjectUpdateOne) sqlSave(ctx context.Context) (_node *Project, err er
 	}
 	if _u.mutation.ProfilesCleared() {
 		_spec.ClearField(project.FieldProfiles, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.Quota(); ok {
+		_spec.SetField(project.FieldQuota, field.TypeJSON, value)
+	}
+	if _u.mutation.QuotaCleared() {
+		_spec.ClearField(project.FieldQuota, field.TypeJSON)
 	}
 	if _u.mutation.UsersCleared() {
 		edge := &sqlgraph.EdgeSpec{

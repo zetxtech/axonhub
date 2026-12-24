@@ -8,12 +8,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
 
 const priceItemCodes = [
   'prompt_tokens',
   'completion_tokens',
   'prompt_cached_tokens',
   'prompt_write_cached_tokens',
+  'requests',
+  'audio_milliseconds',
+  'video_milliseconds',
+  'pages',
+  'characters',
   'realtime_input_text_tokens',
   'realtime_input_audio_tokens',
   'realtime_output_text_tokens',
@@ -25,8 +31,10 @@ const priceItemCodes = [
   'realtime_cached_input_image_tokens',
 ] as const;
 const promptWriteCacheVariantCodes = ['five_min', 'one_hour'] as const;
+// Unit-based item codes whose price label needs an explicit unit hint.
+const meteredUnitCodes = new Set<string>(['requests', 'audio_milliseconds', 'video_milliseconds', 'pages', 'characters']);
 // An empty mode marks cache-write items whose 5m/1h variants carry the rates (no aggregate).
-type PricingMode = '' | 'flat_fee' | 'usage_per_unit' | 'usage_tiered' | 'usage_volume';
+type PricingMode = '' | 'flat_fee' | 'usage_per_unit' | 'usage_tiered' | 'usage_volume' | 'expression';
 
 type PriceEditorFormValues = {
   prices: Array<{
@@ -44,6 +52,7 @@ type PriceEditorFormValues = {
               pricePerUnit: string;
             }>;
           } | null;
+          expression?: string | null;
         };
         promptWriteCacheVariants?: Array<{
           variantCode: (typeof promptWriteCacheVariantCodes)[number];
@@ -277,6 +286,7 @@ const PriceItemRow = memo(function PriceItemRow({
                     <SelectItem value='usage_per_unit'>{t('price.mode_usage_per_unit')}</SelectItem>
                     <SelectItem value='usage_tiered'>{t('price.mode_usage_tiered')}</SelectItem>
                     <SelectItem value='usage_volume'>{t('price.mode_usage_volume')}</SelectItem>
+                    <SelectItem value='expression'>{t('price.mode_expression')}</SelectItem>
                   </SelectContent>
                 </Select>
               </FormItem>
@@ -425,11 +435,39 @@ const PriceItemRow = memo(function PriceItemRow({
         )}
       </div>
 
+      {meteredUnitCodes.has(itemCode ?? '') && (pricingMode === 'usage_per_unit' || pricingMode === 'flat_fee') && (
+        <p className='text-muted-foreground ml-4 text-[10px]'>{t(`price.itemUnits.${itemCode}`)}</p>
+      )}
+
+      {pricingMode === 'expression' && (
+        <div className='ml-4 min-w-0 space-y-2 rounded-md border border-dashed p-3'>
+          <span className='text-muted-foreground text-xs'>{t('price.expression')}</span>          <FormField
+            control={control}
+            name={asFieldPath(`prices.${priceIndex}.price.items.${itemIndex}.pricing.expression`)}
+            render={({ field }) => (
+              <FormItem>
+                <FormControl>
+                  <Textarea
+                    {...field}
+                    rows={2}
+                    value={(field.value as unknown as string | null | undefined) || ''}
+                    placeholder={t('price.expressionPlaceholder')}
+                    className='font-mono text-xs'
+                  />
+                </FormControl>
+                <p className='text-muted-foreground text-[10px]'>{t('price.expressionHint')}</p>
+                <FormMessage className='text-[10px]' />
+              </FormItem>
+            )}
+            rules={{ required: requiredMessage }}
+          />
+        </div>
+      )}
+
       {itemCode === 'prompt_write_cached_tokens' && (
         <div className='ml-4 min-w-0 space-y-2 overflow-hidden rounded-md border border-dashed p-3'>
           <div className='text-muted-foreground flex items-center justify-between text-xs'>
-            <span>{t('price.promptWriteCacheVariants')}</span>
-            <Button
+            <span>{t('price.promptWriteCacheVariants')}</span>            <Button
               type='button'
               variant='outline'
               size='icon-sm'

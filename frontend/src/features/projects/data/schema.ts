@@ -20,6 +20,47 @@ export const projectProfilesSchema = z.object({
 });
 export type ProjectProfiles = z.infer<typeof projectProfilesSchema>;
 
+// Project quota schema - same shape as the API key profile quota
+export const projectQuotaPeriodSchema = z.object({
+  type: z.enum(['all_time', 'past_duration', 'calendar_duration']),
+  pastDuration: z
+    .object({
+      value: z.number(),
+      unit: z.enum(['minute', 'hour', 'day']),
+    })
+    .optional()
+    .nullable(),
+  calendarDuration: z
+    .object({
+      unit: z.enum(['day', 'month']),
+    })
+    .optional()
+    .nullable(),
+});
+export type ProjectQuotaPeriod = z.infer<typeof projectQuotaPeriodSchema>;
+
+export const projectQuotaSchema = z.object({
+  requests: z.number().optional().nullable(),
+  totalTokens: z.number().optional().nullable(),
+  cost: z.number().optional().nullable(),
+  period: projectQuotaPeriodSchema,
+});
+export type ProjectQuota = z.infer<typeof projectQuotaSchema>;
+
+export const projectQuotaUsageSchema = z.object({
+  quota: projectQuotaSchema,
+  window: z.object({
+    start: z.coerce.date().optional().nullable(),
+    end: z.coerce.date().optional().nullable(),
+  }),
+  usage: z.object({
+    requestCount: z.number(),
+    totalTokens: z.number(),
+    totalCost: z.coerce.number(),
+  }),
+});
+export type ProjectQuotaUsage = z.infer<typeof projectQuotaUsageSchema>;
+
 // Project schema based on GraphQL schema
 export const projectSchema = z.object({
   id: z.string(),
@@ -29,6 +70,7 @@ export const projectSchema = z.object({
   description: z.string(),
   status: z.enum(['active', 'archived']),
   profiles: projectProfilesSchema.optional().nullable(),
+  quota: projectQuotaSchema.optional().nullable(),
 });
 export type Project = z.infer<typeof projectSchema>;
 
@@ -108,3 +150,114 @@ export const updateProjectProfilesInputSchemaFactory = (t: (key: string) => stri
       { message: 'Profile names must be unique', path: ['profiles'] }
     );
 export type UpdateProjectProfilesInput = z.infer<ReturnType<typeof updateProjectProfilesInputSchemaFactory>>;
+
+// Project quota form schema - factory function for i18n support
+export const projectQuotaFormSchemaFactory = (t: (key: string) => string) =>
+  z
+    .object({
+      enabled: z.boolean(),
+      requests: z.number().nullable(),
+      totalTokens: z.number().nullable(),
+      cost: z.number().nullable(),
+      periodType: z.enum(['all_time', 'past_duration', 'calendar_duration']),
+      pastDurationValue: z.number().nullable(),
+      pastDurationUnit: z.enum(['minute', 'hour', 'day']),
+      calendarDurationUnit: z.enum(['day', 'month']),
+    })
+    .superRefine((data, ctx) => {
+      if (!data.enabled) return;
+
+      const limits: Array<{ key: 'requests' | 'totalTokens' | 'cost'; value: number | null }> = [
+        { key: 'requests', value: data.requests },
+        { key: 'totalTokens', value: data.totalTokens },
+        { key: 'cost', value: data.cost },
+      ];
+
+      if (limits.every((limit) => limit.value == null)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: t('projects.quota.validation.atLeastOneLimit'),
+          path: ['requests'],
+        });
+      }
+
+      for (const limit of limits) {
+        if (limit.value != null && limit.value <= 0) {
+          ctx.addIssue({
+            code: 'custom',
+            message: t('projects.quota.validation.positiveNumber'),
+            path: [limit.key],
+          });
+        }
+      }
+
+      if (data.periodType === 'past_duration' && (data.pastDurationValue == null || data.pastDurationValue <= 0)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: t('projects.quota.validation.pastDurationRequired'),
+          path: ['pastDurationValue'],
+        });
+      }
+    });
+export type ProjectQuotaFormValues = z.infer<ReturnType<typeof projectQuotaFormSchemaFactory>>;
+
+export const emptyProjectQuotaFormValues: ProjectQuotaFormValues = {
+  enabled: false,
+  requests: null,
+  totalTokens: null,
+  cost: null,
+  periodType: 'all_time',
+  pastDurationValue: 1,
+  pastDurationUnit: 'day',
+  calendarDurationUnit: 'day',
+};
+
+export function projectQuotaToFormValues(quota: ProjectQuota | null | undefined): ProjectQuotaFormValues {
+  if (!quota) {
+    return { ...emptyProjectQuotaFormValues };
+  }
+
+  return {
+    enabled: true,
+    requests: quota.requests ?? null,
+    totalTokens: quota.totalTokens ?? null,
+    cost: quota.cost ?? null,
+    periodType: quota.period.type,
+    pastDurationValue: quota.period.pastDuration?.value ?? 1,
+    pastDurationUnit: quota.period.pastDuration?.unit ?? 'day',
+    calendarDurationUnit: quota.period.calendarDuration?.unit ?? 'day',
+  };
+}
+
+// toProjectQuotaInput converts the form values to the APIKeyQuotaInput payload; a disabled quota is sent as null to clear it.
+export function toProjectQuotaInput(values: ProjectQuotaFormValues): ProjectQuota | null {
+  if (!values.enabled) {
+    return null;
+  }
+
+  const period: ProjectQuotaPeriod =
+    values.periodType === 'past_duration'
+      ? {
+          type: 'past_duration',
+          pastDuration: { value: values.pastDurationValue ?? 1, unit: values.pastDurationUnit },
+          calendarDuration: null,
+        }
+      : values.periodType === 'calendar_duration'
+        ? {
+            type: 'calendar_duration',
+            pastDuration: null,
+            calendarDuration: { unit: values.calendarDurationUnit },
+          }
+        : {
+            type: 'all_time',
+            pastDuration: null,
+            calendarDuration: null,
+          };
+
+  return {
+    requests: values.requests ?? null,
+    totalTokens: values.totalTokens ?? null,
+    cost: values.cost ?? null,
+    period,
+  };
+}

@@ -261,6 +261,61 @@ func (s *ProjectService) UpdateProjectProfiles(ctx context.Context, id int, prof
 	return proj, nil
 }
 
+// UpdateProjectQuota sets or clears the project-level quota, applied to every
+// request billed to the project.
+func (s *ProjectService) UpdateProjectQuota(ctx context.Context, id int, quota *objects.APIKeyQuota) (*ent.Project, error) {
+	if quota != nil {
+		if err := ValidateProjectQuota(*quota); err != nil {
+			return nil, err
+		}
+	}
+
+	client := s.entFromContext(ctx)
+
+	mut := client.Project.UpdateOneID(id)
+	if quota == nil {
+		mut.ClearQuota()
+	} else {
+		mut.SetQuota(quota)
+	}
+
+	proj, err := mut.Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update project quota: %w", err)
+	}
+
+	// Invalidate cache
+	s.invalidateProjectCache(ctx, id)
+
+	return proj, nil
+}
+
+// ValidateProjectQuota rejects quotas that could never be enforced: no limit,
+// non-positive limits or an unsupported period.
+func ValidateProjectQuota(quota objects.APIKeyQuota) error {
+	if quota.Requests == nil && quota.TotalTokens == nil && quota.Cost == nil {
+		return fmt.Errorf("project quota requires at least one of requests, totalTokens or cost")
+	}
+
+	if quota.Requests != nil && *quota.Requests <= 0 {
+		return fmt.Errorf("project quota requests must be positive")
+	}
+
+	if quota.TotalTokens != nil && *quota.TotalTokens <= 0 {
+		return fmt.Errorf("project quota totalTokens must be positive")
+	}
+
+	if quota.Cost != nil && !quota.Cost.IsPositive() {
+		return fmt.Errorf("project quota cost must be positive")
+	}
+
+	if _, err := quotaWindow(time.Now(), quota.Period, time.UTC); err != nil {
+		return fmt.Errorf("invalid project quota period: %w", err)
+	}
+
+	return nil
+}
+
 // ValidateProjectProfiles validates that profile names are unique and the active profile exists.
 func ValidateProjectProfiles(profiles objects.ProjectProfiles) error {
 	// Validate that profile names are unique (case-insensitive)

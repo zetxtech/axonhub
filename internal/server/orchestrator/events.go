@@ -150,6 +150,26 @@ func (p *PersistentInboundTransformer) publishAPIKeyQuotaExceeded(
 	})
 }
 
+func (p *PersistentInboundTransformer) publishProjectQuotaExceeded(
+	ctx context.Context,
+	llmRequest *llm.Request,
+	window biz.QuotaWindow,
+) {
+	if p == nil || p.state == nil {
+		return
+	}
+	state := p.state
+	publishEvent(ctx, eventBus(state), events.TypeProjectQuotaExceeded, events.SeverityWarning, func() (events.Subject, map[string]any) {
+		model := ""
+		if llmRequest != nil {
+			model = llmRequest.Model
+		}
+		return quotaSubject(state.APIKey, state.Request, model), map[string]any{
+			"window": quotaWindowData(window),
+		}
+	})
+}
+
 func eventBus(state *PersistenceState) *events.Bus {
 	if state == nil {
 		return nil

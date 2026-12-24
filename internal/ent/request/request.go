@@ -56,6 +56,10 @@ const (
 	FieldChannelID = "channel_id"
 	// FieldExternalID holds the string denoting the external_id field in the database.
 	FieldExternalID = "external_id"
+	// FieldVideoBilling holds the string denoting the video_billing field in the database.
+	FieldVideoBilling = "video_billing"
+	// FieldVideoBillingPending holds the string denoting the video_billing_pending field in the database.
+	FieldVideoBillingPending = "video_billing_pending"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldStream holds the string denoting the stream field in the database.
@@ -94,6 +98,8 @@ const (
 	EdgeChannel = "channel"
 	// EdgeUsageLogs holds the string denoting the usage_logs edge name in mutations.
 	EdgeUsageLogs = "usage_logs"
+	// EdgeQuotaReservations holds the string denoting the quota_reservations edge name in mutations.
+	EdgeQuotaReservations = "quota_reservations"
 	// Table holds the table name of the request in the database.
 	Table = "requests"
 	// RequestBodyChunksTable is the table that holds the request_body_chunks relation/edge.
@@ -152,6 +158,13 @@ const (
 	UsageLogsInverseTable = "usage_logs"
 	// UsageLogsColumn is the table column denoting the usage_logs relation/edge.
 	UsageLogsColumn = "request_id"
+	// QuotaReservationsTable is the table that holds the quota_reservations relation/edge.
+	QuotaReservationsTable = "quota_reservations"
+	// QuotaReservationsInverseTable is the table name for the QuotaReservation entity.
+	// It exists in this package in order to avoid circular dependency with the "quotareservation" package.
+	QuotaReservationsInverseTable = "quota_reservations"
+	// QuotaReservationsColumn is the table column denoting the quota_reservations relation/edge.
+	QuotaReservationsColumn = "request_id"
 )
 
 // Columns holds all SQL columns for request fields.
@@ -176,6 +189,8 @@ var Columns = []string{
 	FieldResponseChunks,
 	FieldChannelID,
 	FieldExternalID,
+	FieldVideoBilling,
+	FieldVideoBillingPending,
 	FieldStatus,
 	FieldStream,
 	FieldClientIP,
@@ -221,6 +236,8 @@ var (
 	DefaultRequestBodyChunked bool
 	// ExternalIDValidator is a validator for the "external_id" field. It is called by the builders before save.
 	ExternalIDValidator func(string) error
+	// DefaultVideoBillingPending holds the default value on creation for the "video_billing_pending" field.
+	DefaultVideoBillingPending bool
 	// DefaultStream holds the default value on creation for the "stream" field.
 	DefaultStream bool
 	// DefaultClientIP holds the default value on creation for the "client_ip" field.
@@ -362,6 +379,11 @@ func ByExternalID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldExternalID, opts...).ToFunc()
 }
 
+// ByVideoBillingPending orders the results by the video_billing_pending field.
+func ByVideoBillingPending(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVideoBillingPending, opts...).ToFunc()
+}
+
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
@@ -493,6 +515,20 @@ func ByUsageLogs(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newUsageLogsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByQuotaReservationsCount orders the results by quota_reservations count.
+func ByQuotaReservationsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newQuotaReservationsStep(), opts...)
+	}
+}
+
+// ByQuotaReservations orders the results by quota_reservations terms.
+func ByQuotaReservations(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newQuotaReservationsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newRequestBodyChunksStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -547,6 +583,13 @@ func newUsageLogsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(UsageLogsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, UsageLogsTable, UsageLogsColumn),
+	)
+}
+func newQuotaReservationsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(QuotaReservationsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, QuotaReservationsTable, QuotaReservationsColumn),
 	)
 }
 

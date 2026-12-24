@@ -131,6 +131,10 @@ func hasResponseContent(resp *llm.Response) bool {
 		return true
 	}
 
+	if resp.DeepSeekTool != nil && len(resp.DeepSeekTool.Body) > 0 {
+		return true
+	}
+
 	if resp.SystemOne != nil && len(resp.SystemOne.Answers) > 0 {
 		return true
 	}

@@ -5,7 +5,18 @@ import { toast } from 'sonner';
 import i18n from '@/lib/i18n';
 import { useErrorHandler } from '@/hooks/use-error-handler';
 import { useSelectedProjectId, useProjectStore } from '@/stores/projectStore';
-import { Project, ProjectConnection, CreateProjectInput, UpdateProjectInput, projectConnectionSchema, projectSchema, type UpdateProjectProfilesInput } from './schema';
+import {
+  Project,
+  ProjectConnection,
+  CreateProjectInput,
+  UpdateProjectInput,
+  projectConnectionSchema,
+  projectSchema,
+  projectQuotaUsageSchema,
+  type ProjectQuota,
+  type ProjectQuotaUsage,
+  type UpdateProjectProfilesInput,
+} from './schema';
 
 // GraphQL queries and mutations
 const PROJECTS_QUERY = `
@@ -26,6 +37,21 @@ const PROJECTS_QUERY = `
               channelIDs
               channelTags
               channelTagsMatchMode
+            }
+          }
+          quota {
+            requests
+            totalTokens
+            cost
+            period {
+              type
+              pastDuration {
+                value
+                unit
+              }
+              calendarDuration {
+                unit
+              }
             }
           }
         }
@@ -351,6 +377,90 @@ export function useUpdateProjectProfiles() {
       queryClient.invalidateQueries({ queryKey: ['project'] });
       queryClient.invalidateQueries({ queryKey: ['myProjects'] });
       toast.success(i18n.t('projects.profiles.messages.updateSuccess'));
+    },
+  });
+}
+
+const UPDATE_PROJECT_QUOTA_MUTATION = `
+  mutation UpdateProjectQuota($id: ID!, $quota: APIKeyQuotaInput) {
+    updateProjectQuota(id: $id, quota: $quota) {
+      id
+    }
+  }
+`;
+
+export function useUpdateProjectQuota() {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+
+  return useMutation({
+    mutationFn: async ({ id, quota }: { id: string; quota: ProjectQuota | null }) => {
+      try {
+        const data = await graphqlRequest<{ updateProjectQuota: Pick<Project, 'id'> }>(UPDATE_PROJECT_QUOTA_MUTATION, { id, quota });
+        return data.updateProjectQuota;
+      } catch (error) {
+        handleError(error, i18n.t('projects.quota.errors.updateFailed'));
+        throw error;
+      }
+    },
+    onSuccess: (project) => {
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['project', project.id] });
+      queryClient.invalidateQueries({ queryKey: ['projectQuota', project.id] });
+      toast.success(i18n.t('projects.quota.messages.updateSuccess'));
+    },
+  });
+}
+
+const PROJECT_QUOTA_QUERY = `
+  query GetProjectQuota($id: ID!) {
+    projectQuota(id: $id) {
+      quota {
+        requests
+        totalTokens
+        cost
+        period {
+          type
+          pastDuration {
+            value
+            unit
+          }
+          calendarDuration {
+            unit
+          }
+        }
+      }
+      window {
+        start
+        end
+      }
+      usage {
+        requestCount
+        totalTokens
+        totalCost
+      }
+    }
+  }
+`;
+
+export function useProjectQuota(id: string | undefined, options?: { enabled?: boolean }) {
+  const { handleError } = useErrorHandler();
+  const { t } = useTranslation();
+
+  return useQuery({
+    queryKey: ['projectQuota', id],
+    enabled: !!id && (options?.enabled ?? true),
+    queryFn: async () => {
+      try {
+        const data = await graphqlRequest<{ projectQuota: ProjectQuotaUsage | null }>(PROJECT_QUOTA_QUERY, { id });
+        if (!data.projectQuota) {
+          return null;
+        }
+        return projectQuotaUsageSchema.parse(data.projectQuota);
+      } catch (error) {
+        handleError(error, t('projects.quota.errors.loadUsageFailed'));
+        throw error;
+      }
     },
   });
 }

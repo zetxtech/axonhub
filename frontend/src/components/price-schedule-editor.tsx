@@ -9,6 +9,7 @@ import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/comp
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -21,12 +22,17 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const MINUTES = Array.from({ length: 60 }, (_, i) => i);
 
 // An empty mode marks cache-write items whose 5m/1h variants carry the rates (no aggregate).
-type PricingMode = '' | 'flat_fee' | 'usage_per_unit' | 'usage_tiered' | 'usage_volume';
+type PricingMode = '' | 'flat_fee' | 'usage_per_unit' | 'usage_tiered' | 'usage_volume' | 'expression';
 const priceItemCodes = [
   'prompt_tokens',
   'completion_tokens',
   'prompt_cached_tokens',
   'prompt_write_cached_tokens',
+  'requests',
+  'audio_milliseconds',
+  'video_milliseconds',
+  'pages',
+  'characters',
   'realtime_input_text_tokens',
   'realtime_input_audio_tokens',
   'realtime_output_text_tokens',
@@ -56,6 +62,7 @@ type ScheduleFormValues = {
               pricePerUnit: string;
             }>;
           } | null;
+          expression?: string | null;
         };
       }>;
       schedule?: {
@@ -80,6 +87,7 @@ type ScheduleFormValues = {
                   pricePerUnit: string;
                 }>;
               } | null;
+              expression?: string | null;
             };
           }>;
         }>;
@@ -1002,6 +1010,7 @@ const OverrideItemRow = memo(function OverrideItemRow({
                   <SelectItem value='usage_per_unit'>{t('price.mode_usage_per_unit')}</SelectItem>
                   <SelectItem value='usage_tiered'>{t('price.mode_usage_tiered')}</SelectItem>
                   <SelectItem value='usage_volume'>{t('price.mode_usage_volume')}</SelectItem>
+                  <SelectItem value='expression'>{t('price.mode_expression')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormItem>
@@ -1148,6 +1157,33 @@ const OverrideItemRow = memo(function OverrideItemRow({
               </Button>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Expression editor */}
+      {pricingMode === 'expression' && (
+        <div className='ml-4 space-y-2 rounded-md border border-dashed p-2'>
+          <span className='text-muted-foreground text-[10px]'>{t('price.expression')}</span>
+          <FormField
+            control={control}
+            name={asFieldPath(`${base}.pricing.expression`)}
+            render={({ field }) => (
+              <FormItem>
+                <FormControl>
+                  <Textarea
+                    {...field}
+                    rows={2}
+                    value={(field.value as string) || ''}
+                    placeholder={t('price.expressionPlaceholder')}
+                    className='font-mono text-[11px]'
+                  />
+                </FormControl>
+                <p className='text-muted-foreground text-[10px]'>{t('price.expressionHint')}</p>
+                <FormMessage className='text-[10px]' />
+              </FormItem>
+            )}
+            rules={{ required: t('price.validation.priceRequired') }}
+          />
         </div>
       )}
     </div>

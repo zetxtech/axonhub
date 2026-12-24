@@ -21,6 +21,7 @@ const (
 	TypeRequestCompleted          = "request.completed"
 	//nolint:gosec // false positive.
 	TypeAPIKeyQuotaExceeded = "api_key.quota_exceeded"
+	TypeProjectQuotaExceeded = "project.quota_exceeded"
 )
 
 const (
@@ -44,6 +45,7 @@ var openEventTypes = []string{
 	TypeRequestFailed,
 	TypeRequestCompleted,
 	TypeAPIKeyQuotaExceeded,
+	TypeProjectQuotaExceeded,
 }
 
 // OpenEventTypes returns the event names plugins may subscribe to, in publish order.

@@ -490,7 +490,7 @@ func newPluginEndpointFixture(t *testing.T, name string, catalogHTTP ...*http.Cl
 		HttpClient:                     client,
 		ChannelOverrideTemplateService: biz.NewChannelOverrideTemplateService(biz.ChannelOverrideTemplateServiceParams{Client: db, ChannelService: channelSvc}),
 		PluginManager:                  manager,
-		QuotaService:                   biz.NewQuotaService(db, systemSvc),
+		QuotaService:                   biz.NewQuotaService(db, systemSvc, nil),
 	})
 
 	engine := gin.New()
@@ -789,6 +789,7 @@ var pluginMutationFieldSnapshot = []string{
 	"updatePluginTask",
 	"updateProject",
 	"updateProjectProfiles",
+	"updateProjectQuota",
 	"updateProjectStatus",
 	"updateProjectUser",
 	"updatePrompt",

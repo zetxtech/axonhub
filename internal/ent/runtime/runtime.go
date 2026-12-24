@@ -26,6 +26,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/prompt"
 	"github.com/looplj/axonhub/internal/ent/promptprotectionrule"
 	"github.com/looplj/axonhub/internal/ent/providerquotastatus"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunk"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
@@ -987,6 +988,29 @@ func init() {
 	providerquotastatusDescAccountKey := providerquotastatusFields[7].Descriptor()
 	// providerquotastatus.DefaultAccountKey holds the default value on creation for the account_key field.
 	providerquotastatus.DefaultAccountKey = providerquotastatusDescAccountKey.Default.(string)
+	quotareservationMixin := schema.QuotaReservation{}.Mixin()
+	quotareservationMixinFields0 := quotareservationMixin[0].Fields()
+	_ = quotareservationMixinFields0
+	quotareservationFields := schema.QuotaReservation{}.Fields()
+	_ = quotareservationFields
+	// quotareservationDescCreatedAt is the schema descriptor for created_at field.
+	quotareservationDescCreatedAt := quotareservationMixinFields0[0].Descriptor()
+	// quotareservation.DefaultCreatedAt holds the default value on creation for the created_at field.
+	quotareservation.DefaultCreatedAt = quotareservationDescCreatedAt.Default.(func() time.Time)
+	// quotareservationDescUpdatedAt is the schema descriptor for updated_at field.
+	quotareservationDescUpdatedAt := quotareservationMixinFields0[1].Descriptor()
+	// quotareservation.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	quotareservation.DefaultUpdatedAt = quotareservationDescUpdatedAt.Default.(func() time.Time)
+	// quotareservation.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	quotareservation.UpdateDefaultUpdatedAt = quotareservationDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// quotareservationDescModelID is the schema descriptor for model_id field.
+	quotareservationDescModelID := quotareservationFields[5].Descriptor()
+	// quotareservation.DefaultModelID holds the default value on creation for the model_id field.
+	quotareservation.DefaultModelID = quotareservationDescModelID.Default.(string)
+	// quotareservationDescReferenceID is the schema descriptor for reference_id field.
+	quotareservationDescReferenceID := quotareservationFields[6].Descriptor()
+	// quotareservation.DefaultReferenceID holds the default value on creation for the reference_id field.
+	quotareservation.DefaultReferenceID = quotareservationDescReferenceID.Default.(string)
 	requestMixin := schema.Request{}.Mixin()
 	request.Policy = privacy.NewPolicies(schema.Request{})
 	request.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -1027,20 +1051,24 @@ func init() {
 	requestDescExternalID := requestFields[16].Descriptor()
 	// request.ExternalIDValidator is a validator for the "external_id" field. It is called by the builders before save.
 	request.ExternalIDValidator = requestDescExternalID.Validators[0].(func(string) error)
+	// requestDescVideoBillingPending is the schema descriptor for video_billing_pending field.
+	requestDescVideoBillingPending := requestFields[18].Descriptor()
+	// request.DefaultVideoBillingPending holds the default value on creation for the video_billing_pending field.
+	request.DefaultVideoBillingPending = requestDescVideoBillingPending.Default.(bool)
 	// requestDescStream is the schema descriptor for stream field.
-	requestDescStream := requestFields[18].Descriptor()
+	requestDescStream := requestFields[20].Descriptor()
 	// request.DefaultStream holds the default value on creation for the stream field.
 	request.DefaultStream = requestDescStream.Default.(bool)
 	// requestDescClientIP is the schema descriptor for client_ip field.
-	requestDescClientIP := requestFields[19].Descriptor()
+	requestDescClientIP := requestFields[21].Descriptor()
 	// request.DefaultClientIP holds the default value on creation for the client_ip field.
 	request.DefaultClientIP = requestDescClientIP.Default.(string)
 	// requestDescUserAgent is the schema descriptor for user_agent field.
-	requestDescUserAgent := requestFields[20].Descriptor()
+	requestDescUserAgent := requestFields[22].Descriptor()
 	// request.DefaultUserAgent holds the default value on creation for the user_agent field.
 	request.DefaultUserAgent = requestDescUserAgent.Default.(string)
 	// requestDescContentSaved is the schema descriptor for content_saved field.
-	requestDescContentSaved := requestFields[24].Descriptor()
+	requestDescContentSaved := requestFields[26].Descriptor()
 	// request.DefaultContentSaved holds the default value on creation for the content_saved field.
 	request.DefaultContentSaved = requestDescContentSaved.Default.(bool)
 	requestbodychunk.Policy = privacy.NewPolicies(schema.RequestBodyChunk{})

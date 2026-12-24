@@ -16,6 +16,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/usagelog"
 	"github.com/looplj/axonhub/internal/objects"
+	"github.com/looplj/axonhub/internal/pkg/xcache"
 )
 
 func TestQuotaService_AllTime_RequestCountExceeded(t *testing.T) {
@@ -78,7 +79,7 @@ func TestQuotaService_AllTime_RequestCountExceeded(t *testing.T) {
 	require.NoError(t, err)
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 
 	quota := &objects.APIKeyQuota{
 		Requests: lo.ToPtr(int64(2)),
@@ -165,7 +166,7 @@ func TestQuotaService_PastDuration_TotalTokensExceeded(t *testing.T) {
 	require.NoError(t, err)
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 	quota := &objects.APIKeyQuota{
 		TotalTokens: lo.ToPtr(int64(100)),
 		Period: objects.APIKeyQuotaPeriod{
@@ -222,7 +223,7 @@ func TestQuotaService_PastDurationMinute_RequestCountExceeded(t *testing.T) {
 	require.NoError(t, err)
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 	quota := &objects.APIKeyQuota{
 		Requests: lo.ToPtr(int64(1)),
 		Period: objects.APIKeyQuotaPeriod{
@@ -281,21 +282,196 @@ func TestQuotaService_PastDurationMinute_IncludesUsageAtWindowEnd(t *testing.T) 
 	require.NoError(t, err)
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 	window := QuotaWindow{
 		Start:        lo.ToPtr(windowEnd.Add(-1 * time.Minute)),
 		End:          lo.ToPtr(windowEnd),
 		EndInclusive: true,
 	}
 
-	count, err := svc.requestCount(ctx, apiKeyID, window)
+	count, err := svc.requestCount(ctx, quotaScope{apiKeyID: apiKeyID}, window)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), count)
 
-	usage, err := svc.usageAgg(ctx, apiKeyID, window, true, true)
+	usage, err := svc.usageAgg(ctx, quotaScope{apiKeyID: apiKeyID}, window, true, true)
 	require.NoError(t, err)
 	require.Equal(t, int64(10), usage.TotalTokens)
 	require.True(t, usage.TotalCost.Equal(decimal.NewFromFloat(1.0)))
+}
+
+func TestQuotaService_ProjectQuota_AggregatesAcrossKeys(t *testing.T) {
+	client := enttest.NewEntClient(t, "sqlite3", "file:ent?mode=memory&_fk=0")
+	defer client.Close()
+
+	ctx := context.Background()
+	ctx = ent.NewContext(ctx, client)
+	ctx = authz.WithTestBypass(ctx)
+
+	projectA, err := client.Project.Create().
+		SetName("project-a").
+		SetStatus(project.StatusActive).
+		Save(ctx)
+	require.NoError(t, err)
+
+	projectB, err := client.Project.Create().
+		SetName("project-b").
+		SetStatus(project.StatusActive).
+		Save(ctx)
+	require.NoError(t, err)
+
+	now := time.Now().UTC()
+
+	createUsage := func(projectID, apiKeyID int, cost float64) {
+		req, err := client.Request.Create().
+			SetProjectID(projectID).
+			SetAPIKeyID(apiKeyID).
+			SetModelID("m").
+			SetFormat("openai/chat_completions").
+			SetStatus(request.StatusCompleted).
+			SetRequestBody(objects.JSONRawMessage([]byte(`{}`))).
+			SetCreatedAt(now).
+			Save(ctx)
+		require.NoError(t, err)
+
+		_, err = client.UsageLog.Create().
+			SetRequestID(req.ID).
+			SetAPIKeyID(apiKeyID).
+			SetProjectID(projectID).
+			SetChannelID(1).
+			SetModelID("m").
+			SetTotalTokens(10).
+			SetTotalCost(cost).
+			SetCreatedAt(now).
+			Save(ctx)
+		require.NoError(t, err)
+	}
+
+	// Two keys of project A, one key of project B.
+	createUsage(projectA.ID, 1, 0.4)
+	createUsage(projectA.ID, 2, 0.4)
+	createUsage(projectB.ID, 3, 100)
+
+	systemService := NewSystemService(SystemServiceParams{Ent: client})
+	svc := NewQuotaService(client, systemService, nil)
+
+	quota := &objects.APIKeyQuota{
+		Cost: decimalPtr("1.0"),
+		Period: objects.APIKeyQuotaPeriod{
+			Type: objects.APIKeyQuotaPeriodTypeAllTime,
+		},
+	}
+
+	res, err := svc.CheckProjectQuota(ctx, projectA.ID, quota)
+	require.NoError(t, err)
+	require.True(t, res.Allowed, "0.8 of 1.0 is still within the project quota")
+
+	res, err = svc.CheckProjectQuotaWithExtra(ctx, projectA.ID, quota, decimal.RequireFromString("0.3"))
+	require.NoError(t, err)
+	require.False(t, res.Allowed)
+	require.Contains(t, res.Message, "cost quota exceeded")
+
+	res, err = svc.CheckProjectQuota(ctx, projectB.ID, quota)
+	require.NoError(t, err)
+	require.False(t, res.Allowed, "the other project aggregates its own usage")
+
+	requestsQuota := &objects.APIKeyQuota{
+		Requests: lo.ToPtr(int64(2)),
+		Period: objects.APIKeyQuotaPeriod{
+			Type: objects.APIKeyQuotaPeriodTypeAllTime,
+		},
+	}
+
+	res, err = svc.CheckProjectQuota(ctx, projectA.ID, requestsQuota)
+	require.NoError(t, err)
+	require.False(t, res.Allowed, "both keys of the project count against two requests")
+
+	// The recorded usage is readable for the admin UI.
+	usage, err := svc.GetProjectQuota(ctx, projectA.ID, quota)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), usage.Usage.RequestCount)
+	require.True(t, usage.Usage.TotalCost.Equal(decimal.NewFromFloat(0.8)))
+}
+
+func TestQuotaService_ProjectQuotaLoadedFromProject(t *testing.T) {
+	client := enttest.NewEntClient(t, "sqlite3", "file:ent?mode=memory&_fk=0")
+	defer client.Close()
+
+	ctx := context.Background()
+	ctx = ent.NewContext(ctx, client)
+	ctx = authz.WithTestBypass(ctx)
+
+	projects := NewProjectService(ProjectServiceParams{
+		CacheConfig: xcache.Config{Mode: xcache.ModeMemory},
+		Ent:         client,
+		UserCache:   NewUserCache(xcache.Config{Mode: xcache.ModeMemory}),
+	})
+
+	systemService := NewSystemService(SystemServiceParams{Ent: client})
+	svc := NewQuotaService(client, systemService, projects)
+
+	projectRow, err := client.Project.Create().
+		SetName("with-quota").
+		SetStatus(project.StatusActive).
+		Save(ctx)
+	require.NoError(t, err)
+
+	quota, err := svc.ProjectQuota(ctx, projectRow.ID)
+	require.NoError(t, err)
+	require.Nil(t, quota, "a project without a quota reports none")
+
+	configured := &objects.APIKeyQuota{
+		Cost: decimalPtr("5.0"),
+		Period: objects.APIKeyQuotaPeriod{
+			Type: objects.APIKeyQuotaPeriodTypeCalendarDuration,
+			CalendarDuration: &objects.APIKeyQuotaCalendarDuration{
+				Unit: objects.APIKeyQuotaCalendarDurationUnitMonth,
+			},
+		},
+	}
+
+	_, err = projects.UpdateProjectQuota(ctx, projectRow.ID, configured)
+	require.NoError(t, err)
+
+	quota, err = svc.ProjectQuota(ctx, projectRow.ID)
+	require.NoError(t, err)
+	require.NotNil(t, quota)
+	require.True(t, quota.Cost.Equal(decimal.NewFromFloat(5.0)))
+
+	// Clearing the quota removes it from the cached project as well.
+	_, err = projects.UpdateProjectQuota(ctx, projectRow.ID, nil)
+	require.NoError(t, err)
+
+	quota, err = svc.ProjectQuota(ctx, projectRow.ID)
+	require.NoError(t, err)
+	require.Nil(t, quota)
+}
+
+func TestValidateProjectQuota(t *testing.T) {
+	allTime := objects.APIKeyQuotaPeriod{Type: objects.APIKeyQuotaPeriodTypeAllTime}
+
+	require.Error(t, ValidateProjectQuota(objects.APIKeyQuota{Period: allTime}), "an empty quota is rejected")
+
+	require.Error(t, ValidateProjectQuota(objects.APIKeyQuota{
+		Requests: lo.ToPtr(int64(0)),
+		Period:   allTime,
+	}))
+
+	require.Error(t, ValidateProjectQuota(objects.APIKeyQuota{
+		Cost:   decimalPtr("0"),
+		Period: allTime,
+	}))
+
+	require.Error(t, ValidateProjectQuota(objects.APIKeyQuota{
+		Requests: lo.ToPtr(int64(10)),
+		Period: objects.APIKeyQuotaPeriod{
+			Type: objects.APIKeyQuotaPeriodTypePastDuration,
+		},
+	}), "past_duration without a duration is rejected")
+
+	require.NoError(t, ValidateProjectQuota(objects.APIKeyQuota{
+		Requests: lo.ToPtr(int64(10)),
+		Period:   allTime,
+	}))
 }
 
 func TestQuotaWindow_PastDurationMinute(t *testing.T) {
@@ -408,17 +584,17 @@ func TestQuotaService_CalendarDuration_ExcludesUsageAtWindowEnd(t *testing.T) {
 	require.NoError(t, err)
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 	window := QuotaWindow{
 		Start: lo.ToPtr(windowEnd.Add(-24 * time.Hour)),
 		End:   lo.ToPtr(windowEnd),
 	}
 
-	count, err := svc.requestCount(ctx, apiKeyID, window)
+	count, err := svc.requestCount(ctx, quotaScope{apiKeyID: apiKeyID}, window)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), count)
 
-	usage, err := svc.usageAgg(ctx, apiKeyID, window, true, true)
+	usage, err := svc.usageAgg(ctx, quotaScope{apiKeyID: apiKeyID}, window, true, true)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), usage.TotalTokens)
 	require.True(t, usage.TotalCost.Equal(decimal.Zero))
@@ -469,7 +645,7 @@ func TestQuotaService_CalendarDay_CostExceeded(t *testing.T) {
 	require.NoError(t, err)
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 	quota := &objects.APIKeyQuota{
 		Cost: lo.ToPtr(decimal.NewFromFloat(10.0)),
 		Period: objects.APIKeyQuotaPeriod{

@@ -18,6 +18,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/datastorage"
 	"github.com/looplj/axonhub/internal/ent/predicate"
 	"github.com/looplj/axonhub/internal/ent/project"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
 	"github.com/looplj/axonhub/internal/ent/requestexecution"
@@ -40,11 +41,13 @@ type RequestQuery struct {
 	withExecutions             *RequestExecutionQuery
 	withChannel                *ChannelQuery
 	withUsageLogs              *UsageLogQuery
+	withQuotaReservations      *QuotaReservationQuery
 	loadTotal                  []func(context.Context, []*Request) error
 	modifiers                  []func(*sql.Selector)
 	withNamedRequestBodyChunks map[string]*RequestBodyChunkRefQuery
 	withNamedExecutions        map[string]*RequestExecutionQuery
 	withNamedUsageLogs         map[string]*UsageLogQuery
+	withNamedQuotaReservations map[string]*QuotaReservationQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -257,6 +260,28 @@ func (_q *RequestQuery) QueryUsageLogs() *UsageLogQuery {
 	return query
 }
 
+// QueryQuotaReservations chains the current query on the "quota_reservations" edge.
+func (_q *RequestQuery) QueryQuotaReservations() *QuotaReservationQuery {
+	query := (&QuotaReservationClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(request.Table, request.FieldID, selector),
+			sqlgraph.To(quotareservation.Table, quotareservation.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, request.QuotaReservationsTable, request.QuotaReservationsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // First returns the first Request entity from the query.
 // Returns a *NotFoundError when no Request was found.
 func (_q *RequestQuery) First(ctx context.Context) (*Request, error) {
@@ -457,6 +482,7 @@ func (_q *RequestQuery) Clone() *RequestQuery {
 		withExecutions:        _q.withExecutions.Clone(),
 		withChannel:           _q.withChannel.Clone(),
 		withUsageLogs:         _q.withUsageLogs.Clone(),
+		withQuotaReservations: _q.withQuotaReservations.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -552,6 +578,17 @@ func (_q *RequestQuery) WithUsageLogs(opts ...func(*UsageLogQuery)) *RequestQuer
 	return _q
 }
 
+// WithQuotaReservations tells the query-builder to eager-load the nodes that are connected to
+// the "quota_reservations" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *RequestQuery) WithQuotaReservations(opts ...func(*QuotaReservationQuery)) *RequestQuery {
+	query := (&QuotaReservationClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withQuotaReservations = query
+	return _q
+}
+
 // GroupBy is used to group vertices by one or more fields/columns.
 // It is often used with aggregate functions, like: count, max, mean, min, sum.
 //
@@ -636,7 +673,7 @@ func (_q *RequestQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Requ
 	var (
 		nodes       = []*Request{}
 		_spec       = _q.querySpec()
-		loadedTypes = [8]bool{
+		loadedTypes = [9]bool{
 			_q.withRequestBodyChunks != nil,
 			_q.withAPIKey != nil,
 			_q.withProject != nil,
@@ -645,6 +682,7 @@ func (_q *RequestQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Requ
 			_q.withExecutions != nil,
 			_q.withChannel != nil,
 			_q.withUsageLogs != nil,
+			_q.withQuotaReservations != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -721,6 +759,15 @@ func (_q *RequestQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Requ
 			return nil, err
 		}
 	}
+	if query := _q.withQuotaReservations; query != nil {
+		if err := _q.loadQuotaReservations(ctx, query, nodes,
+			func(n *Request) { n.Edges.QuotaReservations = []*QuotaReservation{} },
+			func(n *Request, e *QuotaReservation) {
+				n.Edges.QuotaReservations = append(n.Edges.QuotaReservations, e)
+			}); err != nil {
+			return nil, err
+		}
+	}
 	for name, query := range _q.withNamedRequestBodyChunks {
 		if err := _q.loadRequestBodyChunks(ctx, query, nodes,
 			func(n *Request) { n.appendNamedRequestBodyChunks(name) },
@@ -739,6 +786,13 @@ func (_q *RequestQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Requ
 		if err := _q.loadUsageLogs(ctx, query, nodes,
 			func(n *Request) { n.appendNamedUsageLogs(name) },
 			func(n *Request, e *UsageLog) { n.appendNamedUsageLogs(name, e) }); err != nil {
+			return nil, err
+		}
+	}
+	for name, query := range _q.withNamedQuotaReservations {
+		if err := _q.loadQuotaReservations(ctx, query, nodes,
+			func(n *Request) { n.appendNamedQuotaReservations(name) },
+			func(n *Request, e *QuotaReservation) { n.appendNamedQuotaReservations(name, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -988,6 +1042,36 @@ func (_q *RequestQuery) loadUsageLogs(ctx context.Context, query *UsageLogQuery,
 	}
 	return nil
 }
+func (_q *RequestQuery) loadQuotaReservations(ctx context.Context, query *QuotaReservationQuery, nodes []*Request, init func(*Request), assign func(*Request, *QuotaReservation)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*Request)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(quotareservation.FieldRequestID)
+	}
+	query.Where(predicate.QuotaReservation(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(request.QuotaReservationsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.RequestID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "request_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
 
 func (_q *RequestQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -1136,6 +1220,20 @@ func (_q *RequestQuery) WithNamedUsageLogs(name string, opts ...func(*UsageLogQu
 		_q.withNamedUsageLogs = make(map[string]*UsageLogQuery)
 	}
 	_q.withNamedUsageLogs[name] = query
+	return _q
+}
+
+// WithNamedQuotaReservations tells the query-builder to eager-load the nodes that are connected to the "quota_reservations"
+// edge with the given name. The optional arguments are used to configure the query builder of the edge.
+func (_q *RequestQuery) WithNamedQuotaReservations(name string, opts ...func(*QuotaReservationQuery)) *RequestQuery {
+	query := (&QuotaReservationClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	if _q.withNamedQuotaReservations == nil {
+		_q.withNamedQuotaReservations = make(map[string]*QuotaReservationQuery)
+	}
+	_q.withNamedQuotaReservations[name] = query
 	return _q
 }
 

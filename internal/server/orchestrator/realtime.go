@@ -418,24 +418,56 @@ func (s *RealtimeService) selectCandidates(ctx context.Context, key *ent.APIKey,
 }
 
 func (s *RealtimeService) checkQuota(ctx context.Context, key *ent.APIKey, includeRequests ...bool) error {
-	p := key.GetActiveProfile()
-	if p == nil || p.Quota == nil {
-		return nil
-	}
-	quota := *p.Quota
-	if len(includeRequests) > 0 && !includeRequests[0] {
-		quota.Requests = nil
-		if quota.TotalTokens == nil && quota.Cost == nil {
-			return nil
+	includeRequestCount := len(includeRequests) == 0 || includeRequests[0]
+
+	if p := key.GetActiveProfile(); p != nil && p.Quota != nil {
+		quota := *p.Quota
+		if !includeRequestCount {
+			quota.Requests = nil
+		}
+
+		if quota.Requests != nil || quota.TotalTokens != nil || quota.Cost != nil {
+			result, err := s.Quota.CheckAPIKeyQuota(ctx, key.ID, &quota)
+			if err != nil {
+				return errors.New("realtime quota check unavailable")
+			}
+			if !result.Allowed {
+				return rt.ErrQuotaExceeded
+			}
 		}
 	}
-	result, err := s.Quota.CheckAPIKeyQuota(ctx, key.ID, &quota)
+
+	if s.Quota == nil || key.ProjectID == 0 {
+		return nil
+	}
+
+	projectQuota, err := s.Quota.ProjectQuota(ctx, key.ProjectID)
 	if err != nil {
 		return errors.New("realtime quota check unavailable")
 	}
+
+	if projectQuota == nil {
+		return nil
+	}
+
+	quota := *projectQuota
+	if !includeRequestCount {
+		quota.Requests = nil
+	}
+
+	if quota.Requests == nil && quota.TotalTokens == nil && quota.Cost == nil {
+		return nil
+	}
+
+	result, err := s.Quota.CheckProjectQuota(ctx, key.ProjectID, &quota)
+	if err != nil {
+		return errors.New("realtime quota check unavailable")
+	}
+
 	if !result.Allowed {
 		return rt.ErrQuotaExceeded
 	}
+
 	return nil
 }
 

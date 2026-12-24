@@ -35,6 +35,11 @@ const priceItemCodes = [
   'completion_tokens',
   'prompt_cached_tokens',
   'prompt_write_cached_tokens',
+  'requests',
+  'audio_milliseconds',
+  'video_milliseconds',
+  'pages',
+  'characters',
   'realtime_input_text_tokens',
   'realtime_input_audio_tokens',
   'realtime_output_text_tokens',
@@ -45,7 +50,7 @@ const priceItemCodes = [
   'realtime_translation_audio_samples',
   'realtime_cached_input_image_tokens',
 ] as const;
-const pricingModes = ['flat_fee', 'usage_per_unit', 'usage_tiered', 'usage_volume'] as const;
+const pricingModes = ['flat_fee', 'usage_per_unit', 'usage_tiered', 'usage_volume', 'expression'] as const;
 const promptWriteCacheVariantCodes = ['five_min', 'one_hour'] as const;
 
 const EXCHANGE_RATE_STORAGE_KEY = 'channels-model-price-default-exchange-rate';
@@ -88,6 +93,7 @@ const createPriceFormSchema = (t: (key: string) => string) =>
                     })
                     .optional()
                     .nullable(),
+                  expression: z.string().optional().nullable(),
                 }),
                 promptWriteCacheVariants: z
                   .array(
@@ -161,6 +167,7 @@ const createPriceFormSchema = (t: (key: string) => string) =>
                             })
                             .optional()
                             .nullable(),
+                          expression: z.string().optional().nullable(),
                         }),
                       })
                     ),
@@ -185,11 +192,12 @@ const createPriceFormSchema = (t: (key: string) => string) =>
         usageTiered?: {
           tiers: UsageTier[];
         } | null;
+        expression?: string | null;
       };
 
       const validatePricing = (pricing: PricingLike | null | undefined, pathPrefix: Array<string | number>) => {
         const requiredMsg = t('price.validation.priceRequired');
-        const { mode, flatFee, usagePerUnit, usageTiered } = pricing || {};
+        const { mode, flatFee, usagePerUnit, usageTiered, expression } = pricing || {};
         if (!mode) return;
         if (mode === 'flat_fee' && !flatFee?.trim()) {
           ctx.addIssue({
@@ -243,6 +251,13 @@ const createPriceFormSchema = (t: (key: string) => string) =>
                 });
               }
             }
+          });
+        }
+        if (mode === 'expression' && !expression?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: requiredMsg,
+            path: [...pathPrefix, 'expression'],
           });
         }
       };
@@ -378,6 +393,7 @@ function mapPriceToForm(price: ModelPrice): PriceFormData['prices'][number]['pri
               })),
             }
           : null,
+        expression: item.pricing.expression || '',
       },
       promptWriteCacheVariants:
         item.promptWriteCacheVariants?.map((v) => ({
@@ -394,6 +410,7 @@ function mapPriceToForm(price: ModelPrice): PriceFormData['prices'][number]['pri
                   })),
                 }
               : null,
+            expression: v.pricing.expression || '',
           },
         })) || [],
     })),
@@ -422,6 +439,7 @@ function mapPriceToForm(price: ModelPrice): PriceFormData['prices'][number]['pri
                       })),
                     }
                   : null,
+                expression: item.pricing.expression || '',
               },
             })),
           })),
@@ -987,6 +1005,7 @@ export function ChannelsModelPriceDialog() {
                       })),
                     }
                   : null,
+                expression: item.pricing.expression?.trim() || null,
               },
               promptWriteCacheVariants:
                 item.promptWriteCacheVariants?.map((v) => ({
@@ -1034,6 +1053,7 @@ export function ChannelsModelPriceDialog() {
                               })),
                             }
                           : null,
+                        expression: item.pricing.expression?.trim() || null,
                       },
                     })),
                   })),

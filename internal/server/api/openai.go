@@ -25,6 +25,7 @@ import (
 	"github.com/looplj/axonhub/llm"
 	"github.com/looplj/axonhub/llm/httpclient"
 	"github.com/looplj/axonhub/llm/transformer"
+	"github.com/looplj/axonhub/llm/transformer/deepseektools"
 	"github.com/looplj/axonhub/llm/transformer/openai"
 	"github.com/looplj/axonhub/llm/transformer/openai/decisions"
 	"github.com/looplj/axonhub/llm/transformer/openai/responses"
@@ -65,6 +66,7 @@ type OpenAIHandlers struct {
 	EmbeddingHandlers          *ChatCompletionHandlers
 	ModerationHandlers         *ChatCompletionHandlers
 	AlphaSearchHandlers        *ChatCompletionHandlers
+	DeepSeekToolsHandlers      *ChatCompletionHandlers
 	DecisionsHandlers          *ChatCompletionHandlers
 	ImageGenerationHandlers    *ChatCompletionHandlers
 	ImageEditHandlers          *ChatCompletionHandlers
@@ -205,6 +207,14 @@ func NewOpenAIHandlers(params OpenAIHandlersParams) *OpenAIHandlers {
 				params.LiveStreamRegistry,
 				params.ChannelLimiterManager,
 				params.ProviderQuotaStatusProvider,
+				orchestratorPlugins(params.PluginManager)),
+		},
+		DeepSeekToolsHandlers: &ChatCompletionHandlers{
+			ChatCompletionOrchestrator: orchestrator.NewChatCompletionOrchestrator(
+				params.ChannelService, params.DefaultSelector, params.RequestService, params.HttpClient,
+				deepseektools.NewInboundTransformer(), params.SystemService, params.UsageLogService,
+				params.PromptService, params.QuotaService, params.PromptProtectionRuleService,
+				params.LiveStreamRegistry, params.ChannelLimiterManager, params.ProviderQuotaStatusProvider,
 				orchestratorPlugins(params.PluginManager)),
 		},
 		DecisionsHandlers: &ChatCompletionHandlers{
@@ -411,6 +421,28 @@ func (handlers *OpenAIHandlers) CreateModeration(c *gin.Context) {
 // CreateAlphaSearch handles POST /v1/alpha/search.
 func (handlers *OpenAIHandlers) CreateAlphaSearch(c *gin.Context) {
 	handlers.AlphaSearchHandlers.ChatCompletion(c)
+}
+
+func (handlers *OpenAIHandlers) CreateDeepSeekTool(c *gin.Context) {
+	limit := 102 * 1024 * 1024
+	if strings.HasSuffix(c.Request.URL.Path, "/tts") {
+		limit = 64 * 1024
+	} else if strings.HasSuffix(c.Request.URL.Path, "/asr") {
+		limit = 9 * 1024 * 1024
+	} else if !strings.HasSuffix(c.Request.URL.Path, "/ocr") {
+		limit = 1024 * 1024
+	}
+	req, err := httpclient.ReadHTTPRequestWithLimit(c.Request, limit)
+	if err != nil {
+		httpErr := handlers.DeepSeekToolsHandlers.ChatCompletionOrchestrator.Inbound.TransformError(c.Request.Context(), err)
+		c.JSON(httpErr.StatusCode, json.RawMessage(httpErr.Body))
+		return
+	}
+	if strings.HasSuffix(c.Request.URL.Path, "/tts") {
+		handlers.DeepSeekToolsHandlers.WithStreamWriter(WriteBinaryStream).ChatCompletionWithRequest(c, req)
+		return
+	}
+	handlers.DeepSeekToolsHandlers.ChatCompletionWithRequest(c, req)
 }
 
 func (handlers *OpenAIHandlers) CreateDecisions(c *gin.Context) {

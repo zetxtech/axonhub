@@ -27,6 +27,7 @@ AxonHub 插件是一个 `.axplugin` 压缩包。Owner 在「插件」页（`/plu
 | `request.failed` | 请求在多次尝试后失败 |
 | `request.completed` | 请求成功 |
 | `api_key.quota_exceeded` | API Key 超出配额 |
+| `project.quota_exceeded` | 项目超出配额 |
 
 事件对象使用 camelCase。带凭证的事件只有指纹和掩码，没有凭证原文。事件不含请求体和响应体。投递最多一次。插件不会收到自己造成的事件。`onEvent` 的返回值不会被当作改写；抛错或超时会丢掉这一次投递，并且不重试。
 
@@ -70,6 +71,7 @@ AxonHub 插件是一个 `.axplugin` 压缩包。Owner 在「插件」页（`/plu
 | `request.failed` | `error` | `channel`（最后一次渠道）, `model`, `apiKey`, `project`, `request` | `statusCode: number`, `errorType: string`, `errorMessage: string`, `attempts: number` |
 | `request.completed` | `info` | `channel`, `model`, `apiKey`, `project`, `request` | `latencyMs: number`, `promptTokens: number`, `completionTokens: number`, `attempts: number`, `stream: boolean` |
 | `api_key.quota_exceeded` | `warning` | `apiKey`, `project`, `model`, `request` | `profile: string`（配额配置名）, `window: { start: string 或 null, end: string 或 null, endInclusive: boolean }` |
+| `project.quota_exceeded` | `warning` | `apiKey`, `project`, `model`, `request` | `window: { start: string 或 null, end: string 或 null, endInclusive: boolean }`（项目配额） |
 
 `attempt` 是尝试编号，`attempts` 是尝试次数，未获得计数时为 `0`。没有 HTTP 状态时 `statusCode` 为 `0`；没有错误类型时 `errorType` 为 `""`。请求错误的 `errorMessage` 最多保留 512 个 UTF-8 字节。没有 usage 时 token 数为 `0`，不能据此断言实际未消耗 token。配额窗口的 start/end 为 UTC RFC 3339，`null` 表示该侧没有边界，endInclusive 表示结束边界是否包含在窗口内。
 

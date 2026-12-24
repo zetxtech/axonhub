@@ -2829,6 +2829,10 @@ type Project implements Node {
   """
   status: ProjectStatus!
   profiles: ProjectProfiles
+  """
+  Project-level quota applied to every request of the project. Null disables the project quota.
+  """
+  quota: APIKeyQuota
   users(
     """
     Returns the elements in the list that come after the specified cursor.

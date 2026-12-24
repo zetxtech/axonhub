@@ -120,6 +120,11 @@ func ExternalID(v string) predicate.Request {
 	return predicate.Request(sql.FieldEQ(FieldExternalID, v))
 }
 
+// VideoBillingPending applies equality check predicate on the "video_billing_pending" field. It's identical to VideoBillingPendingEQ.
+func VideoBillingPending(v bool) predicate.Request {
+	return predicate.Request(sql.FieldEQ(FieldVideoBillingPending, v))
+}
+
 // Stream applies equality check predicate on the "stream" field. It's identical to StreamEQ.
 func Stream(v bool) predicate.Request {
 	return predicate.Request(sql.FieldEQ(FieldStream, v))
@@ -788,6 +793,26 @@ func ExternalIDEqualFold(v string) predicate.Request {
 // ExternalIDContainsFold applies the ContainsFold predicate on the "external_id" field.
 func ExternalIDContainsFold(v string) predicate.Request {
 	return predicate.Request(sql.FieldContainsFold(FieldExternalID, v))
+}
+
+// VideoBillingIsNil applies the IsNil predicate on the "video_billing" field.
+func VideoBillingIsNil() predicate.Request {
+	return predicate.Request(sql.FieldIsNull(FieldVideoBilling))
+}
+
+// VideoBillingNotNil applies the NotNil predicate on the "video_billing" field.
+func VideoBillingNotNil() predicate.Request {
+	return predicate.Request(sql.FieldNotNull(FieldVideoBilling))
+}
+
+// VideoBillingPendingEQ applies the EQ predicate on the "video_billing_pending" field.
+func VideoBillingPendingEQ(v bool) predicate.Request {
+	return predicate.Request(sql.FieldEQ(FieldVideoBillingPending, v))
+}
+
+// VideoBillingPendingNEQ applies the NEQ predicate on the "video_billing_pending" field.
+func VideoBillingPendingNEQ(v bool) predicate.Request {
+	return predicate.Request(sql.FieldNEQ(FieldVideoBillingPending, v))
 }
 
 // StatusEQ applies the EQ predicate on the "status" field.
@@ -1461,6 +1486,29 @@ func HasUsageLogs() predicate.Request {
 func HasUsageLogsWith(preds ...predicate.UsageLog) predicate.Request {
 	return predicate.Request(func(s *sql.Selector) {
 		step := newUsageLogsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasQuotaReservations applies the HasEdge predicate on the "quota_reservations" edge.
+func HasQuotaReservations() predicate.Request {
+	return predicate.Request(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, QuotaReservationsTable, QuotaReservationsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasQuotaReservationsWith applies the HasEdge predicate on the "quota_reservations" edge with a given conditions (other predicates).
+func HasQuotaReservationsWith(preds ...predicate.QuotaReservation) predicate.Request {
+	return predicate.Request(func(s *sql.Selector) {
+		step := newQuotaReservationsStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

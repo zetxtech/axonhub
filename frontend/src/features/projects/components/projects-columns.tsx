@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Project } from '../data/schema';
 import { DataTableRowActions } from './data-table-row-actions';
+import { ProjectQuotaCell } from './project-quota-cell';
 
 export const createColumns = (t: ReturnType<typeof useTranslation>['t'], canWrite: boolean = false): ColumnDef<Project>[] => {
   const columns: ColumnDef<Project>[] = [
@@ -64,6 +65,12 @@ export const createColumns = (t: ReturnType<typeof useTranslation>['t'], canWrit
         const description = row.getValue('description') as string;
         return <div className='text-muted-foreground max-w-[300px] truncate'>{description || '-'}</div>;
       },
+    },
+    {
+      id: 'quota',
+      header: t('projects.quota.column'),
+      enableSorting: false,
+      cell: ({ row }: { row: Row<Project> }) => <ProjectQuotaCell quota={row.original.quota} />,
     },
     {
       accessorKey: 'status',

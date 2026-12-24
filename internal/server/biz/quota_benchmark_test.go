@@ -70,7 +70,7 @@ func BenchmarkQuotaService_CheckAPIKeyQuota_PastDurationMinute_RequestsOnly(b *t
 	}
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 
 	quota := &objects.APIKeyQuota{
 		Requests: lo.ToPtr(int64(1_000_000)),
@@ -145,7 +145,7 @@ func BenchmarkQuotaService_CheckAPIKeyQuota_PastDurationMinute_TokensAndCost(b *
 	}
 
 	systemService := NewSystemService(SystemServiceParams{Ent: client})
-	svc := NewQuotaService(client, systemService)
+	svc := NewQuotaService(client, systemService, nil)
 
 	quota := &objects.APIKeyQuota{
 		TotalTokens: lo.ToPtr(int64(1_000_000)),

@@ -17,6 +17,9 @@ import (
 // request budget.
 func requestStreams(request *httpclient.Request) bool {
 	path := request.Path
+	if strings.HasSuffix(path, "/tools/tts") {
+		return true
+	}
 	if strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent") {
 		return strings.HasSuffix(path, ":streamGenerateContent")
 	}

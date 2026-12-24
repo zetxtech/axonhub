@@ -431,6 +431,12 @@ type PluginTaskState struct {
 	Runs       []*PluginTaskExecution `json:"runs"`
 }
 
+type ProjectQuotaUsage struct {
+	Quota  *objects.APIKeyQuota `json:"quota"`
+	Window *APIKeyQuotaWindow   `json:"window"`
+	Usage  *APIKeyQuotaUsage    `json:"usage"`
+}
+
 type PromptProtectionRulePreviewInput struct {
 	Pattern  string                            `json:"pattern"`
 	TestText string                            `json:"testText"`

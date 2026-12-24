@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/looplj/axonhub/internal/ent/channel"
 	"github.com/looplj/axonhub/internal/ent/predicate"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
 	"github.com/looplj/axonhub/internal/ent/requestexecution"
@@ -164,6 +165,40 @@ func (_u *RequestUpdate) SetNillableExternalID(v *string) *RequestUpdate {
 // ClearExternalID clears the value of the "external_id" field.
 func (_u *RequestUpdate) ClearExternalID() *RequestUpdate {
 	_u.mutation.ClearExternalID()
+	return _u
+}
+
+// SetVideoBilling sets the "video_billing" field.
+func (_u *RequestUpdate) SetVideoBilling(v objects.VideoBillingSnapshot) *RequestUpdate {
+	_u.mutation.SetVideoBilling(v)
+	return _u
+}
+
+// SetNillableVideoBilling sets the "video_billing" field if the given value is not nil.
+func (_u *RequestUpdate) SetNillableVideoBilling(v *objects.VideoBillingSnapshot) *RequestUpdate {
+	if v != nil {
+		_u.SetVideoBilling(*v)
+	}
+	return _u
+}
+
+// ClearVideoBilling clears the value of the "video_billing" field.
+func (_u *RequestUpdate) ClearVideoBilling() *RequestUpdate {
+	_u.mutation.ClearVideoBilling()
+	return _u
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (_u *RequestUpdate) SetVideoBillingPending(v bool) *RequestUpdate {
+	_u.mutation.SetVideoBillingPending(v)
+	return _u
+}
+
+// SetNillableVideoBillingPending sets the "video_billing_pending" field if the given value is not nil.
+func (_u *RequestUpdate) SetNillableVideoBillingPending(v *bool) *RequestUpdate {
+	if v != nil {
+		_u.SetVideoBillingPending(*v)
+	}
 	return _u
 }
 
@@ -393,6 +428,21 @@ func (_u *RequestUpdate) AddUsageLogs(v ...*UsageLog) *RequestUpdate {
 	return _u.AddUsageLogIDs(ids...)
 }
 
+// AddQuotaReservationIDs adds the "quota_reservations" edge to the QuotaReservation entity by IDs.
+func (_u *RequestUpdate) AddQuotaReservationIDs(ids ...int) *RequestUpdate {
+	_u.mutation.AddQuotaReservationIDs(ids...)
+	return _u
+}
+
+// AddQuotaReservations adds the "quota_reservations" edges to the QuotaReservation entity.
+func (_u *RequestUpdate) AddQuotaReservations(v ...*QuotaReservation) *RequestUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddQuotaReservationIDs(ids...)
+}
+
 // Mutation returns the RequestMutation object of the builder.
 func (_u *RequestUpdate) Mutation() *RequestMutation {
 	return _u.mutation
@@ -465,6 +515,27 @@ func (_u *RequestUpdate) RemoveUsageLogs(v ...*UsageLog) *RequestUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveUsageLogIDs(ids...)
+}
+
+// ClearQuotaReservations clears all "quota_reservations" edges to the QuotaReservation entity.
+func (_u *RequestUpdate) ClearQuotaReservations() *RequestUpdate {
+	_u.mutation.ClearQuotaReservations()
+	return _u
+}
+
+// RemoveQuotaReservationIDs removes the "quota_reservations" edge to QuotaReservation entities by IDs.
+func (_u *RequestUpdate) RemoveQuotaReservationIDs(ids ...int) *RequestUpdate {
+	_u.mutation.RemoveQuotaReservationIDs(ids...)
+	return _u
+}
+
+// RemoveQuotaReservations removes "quota_reservations" edges to QuotaReservation entities.
+func (_u *RequestUpdate) RemoveQuotaReservations(v ...*QuotaReservation) *RequestUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveQuotaReservationIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -606,6 +677,15 @@ func (_u *RequestUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ExternalIDCleared() {
 		_spec.ClearField(request.FieldExternalID, field.TypeString)
+	}
+	if value, ok := _u.mutation.VideoBilling(); ok {
+		_spec.SetField(request.FieldVideoBilling, field.TypeJSON, value)
+	}
+	if _u.mutation.VideoBillingCleared() {
+		_spec.ClearField(request.FieldVideoBilling, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.VideoBillingPending(); ok {
+		_spec.SetField(request.FieldVideoBillingPending, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(request.FieldStatus, field.TypeEnum, value)
@@ -825,6 +905,51 @@ func (_u *RequestUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.QuotaReservationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedQuotaReservationsIDs(); len(nodes) > 0 && !_u.mutation.QuotaReservationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QuotaReservationsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -976,6 +1101,40 @@ func (_u *RequestUpdateOne) SetNillableExternalID(v *string) *RequestUpdateOne {
 // ClearExternalID clears the value of the "external_id" field.
 func (_u *RequestUpdateOne) ClearExternalID() *RequestUpdateOne {
 	_u.mutation.ClearExternalID()
+	return _u
+}
+
+// SetVideoBilling sets the "video_billing" field.
+func (_u *RequestUpdateOne) SetVideoBilling(v objects.VideoBillingSnapshot) *RequestUpdateOne {
+	_u.mutation.SetVideoBilling(v)
+	return _u
+}
+
+// SetNillableVideoBilling sets the "video_billing" field if the given value is not nil.
+func (_u *RequestUpdateOne) SetNillableVideoBilling(v *objects.VideoBillingSnapshot) *RequestUpdateOne {
+	if v != nil {
+		_u.SetVideoBilling(*v)
+	}
+	return _u
+}
+
+// ClearVideoBilling clears the value of the "video_billing" field.
+func (_u *RequestUpdateOne) ClearVideoBilling() *RequestUpdateOne {
+	_u.mutation.ClearVideoBilling()
+	return _u
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (_u *RequestUpdateOne) SetVideoBillingPending(v bool) *RequestUpdateOne {
+	_u.mutation.SetVideoBillingPending(v)
+	return _u
+}
+
+// SetNillableVideoBillingPending sets the "video_billing_pending" field if the given value is not nil.
+func (_u *RequestUpdateOne) SetNillableVideoBillingPending(v *bool) *RequestUpdateOne {
+	if v != nil {
+		_u.SetVideoBillingPending(*v)
+	}
 	return _u
 }
 
@@ -1205,6 +1364,21 @@ func (_u *RequestUpdateOne) AddUsageLogs(v ...*UsageLog) *RequestUpdateOne {
 	return _u.AddUsageLogIDs(ids...)
 }
 
+// AddQuotaReservationIDs adds the "quota_reservations" edge to the QuotaReservation entity by IDs.
+func (_u *RequestUpdateOne) AddQuotaReservationIDs(ids ...int) *RequestUpdateOne {
+	_u.mutation.AddQuotaReservationIDs(ids...)
+	return _u
+}
+
+// AddQuotaReservations adds the "quota_reservations" edges to the QuotaReservation entity.
+func (_u *RequestUpdateOne) AddQuotaReservations(v ...*QuotaReservation) *RequestUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddQuotaReservationIDs(ids...)
+}
+
 // Mutation returns the RequestMutation object of the builder.
 func (_u *RequestUpdateOne) Mutation() *RequestMutation {
 	return _u.mutation
@@ -1277,6 +1451,27 @@ func (_u *RequestUpdateOne) RemoveUsageLogs(v ...*UsageLog) *RequestUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveUsageLogIDs(ids...)
+}
+
+// ClearQuotaReservations clears all "quota_reservations" edges to the QuotaReservation entity.
+func (_u *RequestUpdateOne) ClearQuotaReservations() *RequestUpdateOne {
+	_u.mutation.ClearQuotaReservations()
+	return _u
+}
+
+// RemoveQuotaReservationIDs removes the "quota_reservations" edge to QuotaReservation entities by IDs.
+func (_u *RequestUpdateOne) RemoveQuotaReservationIDs(ids ...int) *RequestUpdateOne {
+	_u.mutation.RemoveQuotaReservationIDs(ids...)
+	return _u
+}
+
+// RemoveQuotaReservations removes "quota_reservations" edges to QuotaReservation entities.
+func (_u *RequestUpdateOne) RemoveQuotaReservations(v ...*QuotaReservation) *RequestUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveQuotaReservationIDs(ids...)
 }
 
 // Where appends a list predicates to the RequestUpdate builder.
@@ -1448,6 +1643,15 @@ func (_u *RequestUpdateOne) sqlSave(ctx context.Context) (_node *Request, err er
 	}
 	if _u.mutation.ExternalIDCleared() {
 		_spec.ClearField(request.FieldExternalID, field.TypeString)
+	}
+	if value, ok := _u.mutation.VideoBilling(); ok {
+		_spec.SetField(request.FieldVideoBilling, field.TypeJSON, value)
+	}
+	if _u.mutation.VideoBillingCleared() {
+		_spec.ClearField(request.FieldVideoBilling, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.VideoBillingPending(); ok {
+		_spec.SetField(request.FieldVideoBillingPending, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(request.FieldStatus, field.TypeEnum, value)
@@ -1660,6 +1864,51 @@ func (_u *RequestUpdateOne) sqlSave(ctx context.Context) (_node *Request, err er
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(usagelog.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.QuotaReservationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedQuotaReservationsIDs(); len(nodes) > 0 && !_u.mutation.QuotaReservationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QuotaReservationsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   request.QuotaReservationsTable,
+			Columns: []string{request.QuotaReservationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(quotareservation.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

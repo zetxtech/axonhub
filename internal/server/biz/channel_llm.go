@@ -29,6 +29,7 @@ import (
 	"github.com/looplj/axonhub/llm/transformer/cline"
 	"github.com/looplj/axonhub/llm/transformer/cloudflare"
 	"github.com/looplj/axonhub/llm/transformer/deepseek"
+	"github.com/looplj/axonhub/llm/transformer/deepseektools"
 	"github.com/looplj/axonhub/llm/transformer/doubao"
 	"github.com/looplj/axonhub/llm/transformer/fireworks"
 	"github.com/looplj/axonhub/llm/transformer/gemini"
@@ -600,6 +601,12 @@ func (svc *ChannelService) buildNonDefaultEndpointOutbound(
 				BaseURL:        baseURL,
 				APIKeyProvider: provider,
 				EndpointPath:   ep.Path,
+			})
+		})
+	case llm.APIFormatDeepSeekTools.String():
+		return withAPIKey(func(provider auth.APIKeyProvider) (transformer.Outbound, error) {
+			return deepseektools.NewOutboundTransformer(deepseektools.Config{
+				BaseURL: baseURL, EndpointPath: ep.Path, APIKeyProvider: provider,
 			})
 		})
 	case llm.APIFormatOpenAIDecisions.String():

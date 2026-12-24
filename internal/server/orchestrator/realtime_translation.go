@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"github.com/tidwall/gjson"
 
 	"github.com/looplj/axonhub/internal/contexts"
@@ -81,24 +82,84 @@ func (c *RealtimeConversation) ServerDone(data []byte) bool {
 
 func (c *RealtimeConversation) checkTranslationQuota(ctx context.Context, key *ent.APIKey) error {
 	profile := key.GetActiveProfile()
-	if c.target.Price == nil || profile == nil || profile.Quota == nil || profile.Quota.Cost == nil {
-		return c.service.checkQuota(ctx, key, false)
+	keyCostQuota := c.target.Price != nil && profile != nil && profile.Quota != nil && profile.Quota.Cost != nil
+
+	var estimatedCost *decimal.Decimal
+
+	if keyCostQuota {
+		cost, err := biz.RealtimeTranslationCost(c.target.Price, c.translation.sentSamples.Load())
+		if err != nil {
+			return rt.ErrAccountingUnavailable
+		}
+
+		estimatedCost = &cost
+
+		quota := *profile.Quota
+		quota.Requests = nil
+		remaining := quota.Cost.Sub(cost)
+		quota.Cost = &remaining
+		result, err := c.service.Quota.CheckAPIKeyQuota(ctx, key.ID, &quota)
+		if err != nil {
+			return rt.ErrAccountingUnavailable
+		}
+		if !result.Allowed {
+			return rt.ErrQuotaExceeded
+		}
+	} else if err := c.service.checkQuota(ctx, key, false); err != nil {
+		return err
 	}
-	cost, err := biz.RealtimeTranslationCost(c.target.Price, c.translation.sentSamples.Load())
+
+	return c.checkTranslationProjectQuota(ctx, key, estimatedCost)
+}
+
+// checkTranslationProjectQuota applies the project quota of the key to a
+// translation session, charging the estimated cost of the audio not yet billed.
+func (c *RealtimeConversation) checkTranslationProjectQuota(ctx context.Context, key *ent.APIKey, estimatedCost *decimal.Decimal) error {
+	if c.service.Quota == nil || key.ProjectID == 0 {
+		return nil
+	}
+
+	projectQuota, err := c.service.Quota.ProjectQuota(ctx, key.ProjectID)
 	if err != nil {
 		return rt.ErrAccountingUnavailable
 	}
-	quota := *profile.Quota
+
+	if projectQuota == nil {
+		return nil
+	}
+
+	quota := *projectQuota
 	quota.Requests = nil
-	remaining := quota.Cost.Sub(cost)
-	quota.Cost = &remaining
-	result, err := c.service.Quota.CheckAPIKeyQuota(ctx, key.ID, &quota)
+
+	if quota.Cost != nil {
+		if estimatedCost == nil && c.target.Price != nil {
+			cost, err := biz.RealtimeTranslationCost(c.target.Price, c.translation.sentSamples.Load())
+			if err != nil {
+				return rt.ErrAccountingUnavailable
+			}
+
+			estimatedCost = &cost
+		}
+
+		if estimatedCost != nil {
+			remaining := quota.Cost.Sub(*estimatedCost)
+			quota.Cost = &remaining
+		}
+	}
+
+	if quota.TotalTokens == nil && quota.Cost == nil {
+		return nil
+	}
+
+	result, err := c.service.Quota.CheckProjectQuota(ctx, key.ProjectID, &quota)
 	if err != nil {
 		return rt.ErrAccountingUnavailable
 	}
+
 	if !result.Allowed {
 		return rt.ErrQuotaExceeded
 	}
+
 	return nil
 }
 

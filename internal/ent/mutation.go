@@ -33,6 +33,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/prompt"
 	"github.com/looplj/axonhub/internal/ent/promptprotectionrule"
 	"github.com/looplj/axonhub/internal/ent/providerquotastatus"
+	"github.com/looplj/axonhub/internal/ent/quotareservation"
 	"github.com/looplj/axonhub/internal/ent/request"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunk"
 	"github.com/looplj/axonhub/internal/ent/requestbodychunkref"
@@ -78,6 +79,7 @@ const (
 	TypePrompt                   = "Prompt"
 	TypePromptProtectionRule     = "PromptProtectionRule"
 	TypeProviderQuotaStatus      = "ProviderQuotaStatus"
+	TypeQuotaReservation         = "QuotaReservation"
 	TypeRequest                  = "Request"
 	TypeRequestBodyChunk         = "RequestBodyChunk"
 	TypeRequestBodyChunkRef      = "RequestBodyChunkRef"
@@ -16888,6 +16890,7 @@ type ProjectMutation struct {
 	description                      *string
 	status                           *project.Status
 	profiles                         **objects.ProjectProfiles
+	quota                            **objects.APIKeyQuota
 	clearedFields                    map[string]struct{}
 	users                            map[int]struct{}
 	removedusers                     map[int]struct{}
@@ -17308,6 +17311,55 @@ func (m *ProjectMutation) ProfilesCleared() bool {
 func (m *ProjectMutation) ResetProfiles() {
 	m.profiles = nil
 	delete(m.clearedFields, project.FieldProfiles)
+}
+
+// SetQuota sets the "quota" field.
+func (m *ProjectMutation) SetQuota(okq *objects.APIKeyQuota) {
+	m.quota = &okq
+}
+
+// Quota returns the value of the "quota" field in the mutation.
+func (m *ProjectMutation) Quota() (r *objects.APIKeyQuota, exists bool) {
+	v := m.quota
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldQuota returns the old "quota" field's value of the Project entity.
+// If the Project object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProjectMutation) OldQuota(ctx context.Context) (v *objects.APIKeyQuota, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldQuota is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldQuota requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldQuota: %w", err)
+	}
+	return oldValue.Quota, nil
+}
+
+// ClearQuota clears the value of the "quota" field.
+func (m *ProjectMutation) ClearQuota() {
+	m.quota = nil
+	m.clearedFields[project.FieldQuota] = struct{}{}
+}
+
+// QuotaCleared returns if the "quota" field was cleared in this mutation.
+func (m *ProjectMutation) QuotaCleared() bool {
+	_, ok := m.clearedFields[project.FieldQuota]
+	return ok
+}
+
+// ResetQuota resets all changes to the "quota" field.
+func (m *ProjectMutation) ResetQuota() {
+	m.quota = nil
+	delete(m.clearedFields, project.FieldQuota)
 }
 
 // AddUserIDs adds the "users" edge to the User entity by ids.
@@ -17938,7 +17990,7 @@ func (m *ProjectMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProjectMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.created_at != nil {
 		fields = append(fields, project.FieldCreatedAt)
 	}
@@ -17959,6 +18011,9 @@ func (m *ProjectMutation) Fields() []string {
 	}
 	if m.profiles != nil {
 		fields = append(fields, project.FieldProfiles)
+	}
+	if m.quota != nil {
+		fields = append(fields, project.FieldQuota)
 	}
 	return fields
 }
@@ -17982,6 +18037,8 @@ func (m *ProjectMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case project.FieldProfiles:
 		return m.Profiles()
+	case project.FieldQuota:
+		return m.Quota()
 	}
 	return nil, false
 }
@@ -18005,6 +18062,8 @@ func (m *ProjectMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldStatus(ctx)
 	case project.FieldProfiles:
 		return m.OldProfiles(ctx)
+	case project.FieldQuota:
+		return m.OldQuota(ctx)
 	}
 	return nil, fmt.Errorf("unknown Project field %s", name)
 }
@@ -18063,6 +18122,13 @@ func (m *ProjectMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetProfiles(v)
 		return nil
+	case project.FieldQuota:
+		v, ok := value.(*objects.APIKeyQuota)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetQuota(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Project field %s", name)
 }
@@ -18111,6 +18177,9 @@ func (m *ProjectMutation) ClearedFields() []string {
 	if m.FieldCleared(project.FieldProfiles) {
 		fields = append(fields, project.FieldProfiles)
 	}
+	if m.FieldCleared(project.FieldQuota) {
+		fields = append(fields, project.FieldQuota)
+	}
 	return fields
 }
 
@@ -18127,6 +18196,9 @@ func (m *ProjectMutation) ClearField(name string) error {
 	switch name {
 	case project.FieldProfiles:
 		m.ClearProfiles()
+		return nil
+	case project.FieldQuota:
+		m.ClearQuota()
 		return nil
 	}
 	return fmt.Errorf("unknown Project nullable field %s", name)
@@ -18156,6 +18228,9 @@ func (m *ProjectMutation) ResetField(name string) error {
 		return nil
 	case project.FieldProfiles:
 		m.ResetProfiles()
+		return nil
+	case project.FieldQuota:
+		m.ResetQuota()
 		return nil
 	}
 	return fmt.Errorf("unknown Project field %s", name)
@@ -21231,6 +21306,943 @@ func (m *ProviderQuotaStatusMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown ProviderQuotaStatus edge %s", name)
 }
 
+// QuotaReservationMutation represents an operation that mutates the QuotaReservation nodes in the graph.
+type QuotaReservationMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int
+	created_at     *time.Time
+	updated_at     *time.Time
+	api_key_id     *int
+	addapi_key_id  *int
+	project_id     *int
+	addproject_id  *int
+	cost           *float64
+	addcost        *float64
+	expires_at     *time.Time
+	model_id       *string
+	reference_id   *string
+	clearedFields  map[string]struct{}
+	request        *int
+	clearedrequest bool
+	done           bool
+	oldValue       func(context.Context) (*QuotaReservation, error)
+	predicates     []predicate.QuotaReservation
+}
+
+var _ ent.Mutation = (*QuotaReservationMutation)(nil)
+
+// quotareservationOption allows management of the mutation configuration using functional options.
+type quotareservationOption func(*QuotaReservationMutation)
+
+// newQuotaReservationMutation creates new mutation for the QuotaReservation entity.
+func newQuotaReservationMutation(c config, op Op, opts ...quotareservationOption) *QuotaReservationMutation {
+	m := &QuotaReservationMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeQuotaReservation,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withQuotaReservationID sets the ID field of the mutation.
+func withQuotaReservationID(id int) quotareservationOption {
+	return func(m *QuotaReservationMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *QuotaReservation
+		)
+		m.oldValue = func(ctx context.Context) (*QuotaReservation, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().QuotaReservation.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withQuotaReservation sets the old QuotaReservation of the mutation.
+func withQuotaReservation(node *QuotaReservation) quotareservationOption {
+	return func(m *QuotaReservationMutation) {
+		m.oldValue = func(context.Context) (*QuotaReservation, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m QuotaReservationMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m QuotaReservationMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *QuotaReservationMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *QuotaReservationMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().QuotaReservation.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *QuotaReservationMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *QuotaReservationMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *QuotaReservationMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *QuotaReservationMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *QuotaReservationMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *QuotaReservationMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetAPIKeyID sets the "api_key_id" field.
+func (m *QuotaReservationMutation) SetAPIKeyID(i int) {
+	m.api_key_id = &i
+	m.addapi_key_id = nil
+}
+
+// APIKeyID returns the value of the "api_key_id" field in the mutation.
+func (m *QuotaReservationMutation) APIKeyID() (r int, exists bool) {
+	v := m.api_key_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAPIKeyID returns the old "api_key_id" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldAPIKeyID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAPIKeyID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAPIKeyID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAPIKeyID: %w", err)
+	}
+	return oldValue.APIKeyID, nil
+}
+
+// AddAPIKeyID adds i to the "api_key_id" field.
+func (m *QuotaReservationMutation) AddAPIKeyID(i int) {
+	if m.addapi_key_id != nil {
+		*m.addapi_key_id += i
+	} else {
+		m.addapi_key_id = &i
+	}
+}
+
+// AddedAPIKeyID returns the value that was added to the "api_key_id" field in this mutation.
+func (m *QuotaReservationMutation) AddedAPIKeyID() (r int, exists bool) {
+	v := m.addapi_key_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAPIKeyID resets all changes to the "api_key_id" field.
+func (m *QuotaReservationMutation) ResetAPIKeyID() {
+	m.api_key_id = nil
+	m.addapi_key_id = nil
+}
+
+// SetProjectID sets the "project_id" field.
+func (m *QuotaReservationMutation) SetProjectID(i int) {
+	m.project_id = &i
+	m.addproject_id = nil
+}
+
+// ProjectID returns the value of the "project_id" field in the mutation.
+func (m *QuotaReservationMutation) ProjectID() (r int, exists bool) {
+	v := m.project_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProjectID returns the old "project_id" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldProjectID(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProjectID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProjectID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProjectID: %w", err)
+	}
+	return oldValue.ProjectID, nil
+}
+
+// AddProjectID adds i to the "project_id" field.
+func (m *QuotaReservationMutation) AddProjectID(i int) {
+	if m.addproject_id != nil {
+		*m.addproject_id += i
+	} else {
+		m.addproject_id = &i
+	}
+}
+
+// AddedProjectID returns the value that was added to the "project_id" field in this mutation.
+func (m *QuotaReservationMutation) AddedProjectID() (r int, exists bool) {
+	v := m.addproject_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearProjectID clears the value of the "project_id" field.
+func (m *QuotaReservationMutation) ClearProjectID() {
+	m.project_id = nil
+	m.addproject_id = nil
+	m.clearedFields[quotareservation.FieldProjectID] = struct{}{}
+}
+
+// ProjectIDCleared returns if the "project_id" field was cleared in this mutation.
+func (m *QuotaReservationMutation) ProjectIDCleared() bool {
+	_, ok := m.clearedFields[quotareservation.FieldProjectID]
+	return ok
+}
+
+// ResetProjectID resets all changes to the "project_id" field.
+func (m *QuotaReservationMutation) ResetProjectID() {
+	m.project_id = nil
+	m.addproject_id = nil
+	delete(m.clearedFields, quotareservation.FieldProjectID)
+}
+
+// SetRequestID sets the "request_id" field.
+func (m *QuotaReservationMutation) SetRequestID(i int) {
+	m.request = &i
+}
+
+// RequestID returns the value of the "request_id" field in the mutation.
+func (m *QuotaReservationMutation) RequestID() (r int, exists bool) {
+	v := m.request
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequestID returns the old "request_id" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldRequestID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequestID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequestID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequestID: %w", err)
+	}
+	return oldValue.RequestID, nil
+}
+
+// ResetRequestID resets all changes to the "request_id" field.
+func (m *QuotaReservationMutation) ResetRequestID() {
+	m.request = nil
+}
+
+// SetCost sets the "cost" field.
+func (m *QuotaReservationMutation) SetCost(f float64) {
+	m.cost = &f
+	m.addcost = nil
+}
+
+// Cost returns the value of the "cost" field in the mutation.
+func (m *QuotaReservationMutation) Cost() (r float64, exists bool) {
+	v := m.cost
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCost returns the old "cost" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldCost(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCost is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCost requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCost: %w", err)
+	}
+	return oldValue.Cost, nil
+}
+
+// AddCost adds f to the "cost" field.
+func (m *QuotaReservationMutation) AddCost(f float64) {
+	if m.addcost != nil {
+		*m.addcost += f
+	} else {
+		m.addcost = &f
+	}
+}
+
+// AddedCost returns the value that was added to the "cost" field in this mutation.
+func (m *QuotaReservationMutation) AddedCost() (r float64, exists bool) {
+	v := m.addcost
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCost resets all changes to the "cost" field.
+func (m *QuotaReservationMutation) ResetCost() {
+	m.cost = nil
+	m.addcost = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *QuotaReservationMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *QuotaReservationMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *QuotaReservationMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// SetModelID sets the "model_id" field.
+func (m *QuotaReservationMutation) SetModelID(s string) {
+	m.model_id = &s
+}
+
+// ModelID returns the value of the "model_id" field in the mutation.
+func (m *QuotaReservationMutation) ModelID() (r string, exists bool) {
+	v := m.model_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldModelID returns the old "model_id" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldModelID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldModelID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldModelID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldModelID: %w", err)
+	}
+	return oldValue.ModelID, nil
+}
+
+// ResetModelID resets all changes to the "model_id" field.
+func (m *QuotaReservationMutation) ResetModelID() {
+	m.model_id = nil
+}
+
+// SetReferenceID sets the "reference_id" field.
+func (m *QuotaReservationMutation) SetReferenceID(s string) {
+	m.reference_id = &s
+}
+
+// ReferenceID returns the value of the "reference_id" field in the mutation.
+func (m *QuotaReservationMutation) ReferenceID() (r string, exists bool) {
+	v := m.reference_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReferenceID returns the old "reference_id" field's value of the QuotaReservation entity.
+// If the QuotaReservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QuotaReservationMutation) OldReferenceID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReferenceID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReferenceID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReferenceID: %w", err)
+	}
+	return oldValue.ReferenceID, nil
+}
+
+// ResetReferenceID resets all changes to the "reference_id" field.
+func (m *QuotaReservationMutation) ResetReferenceID() {
+	m.reference_id = nil
+}
+
+// ClearRequest clears the "request" edge to the Request entity.
+func (m *QuotaReservationMutation) ClearRequest() {
+	m.clearedrequest = true
+	m.clearedFields[quotareservation.FieldRequestID] = struct{}{}
+}
+
+// RequestCleared reports if the "request" edge to the Request entity was cleared.
+func (m *QuotaReservationMutation) RequestCleared() bool {
+	return m.clearedrequest
+}
+
+// RequestIDs returns the "request" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// RequestID instead. It exists only for internal usage by the builders.
+func (m *QuotaReservationMutation) RequestIDs() (ids []int) {
+	if id := m.request; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetRequest resets all changes to the "request" edge.
+func (m *QuotaReservationMutation) ResetRequest() {
+	m.request = nil
+	m.clearedrequest = false
+}
+
+// Where appends a list predicates to the QuotaReservationMutation builder.
+func (m *QuotaReservationMutation) Where(ps ...predicate.QuotaReservation) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the QuotaReservationMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *QuotaReservationMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.QuotaReservation, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *QuotaReservationMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *QuotaReservationMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (QuotaReservation).
+func (m *QuotaReservationMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *QuotaReservationMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.created_at != nil {
+		fields = append(fields, quotareservation.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, quotareservation.FieldUpdatedAt)
+	}
+	if m.api_key_id != nil {
+		fields = append(fields, quotareservation.FieldAPIKeyID)
+	}
+	if m.project_id != nil {
+		fields = append(fields, quotareservation.FieldProjectID)
+	}
+	if m.request != nil {
+		fields = append(fields, quotareservation.FieldRequestID)
+	}
+	if m.cost != nil {
+		fields = append(fields, quotareservation.FieldCost)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, quotareservation.FieldExpiresAt)
+	}
+	if m.model_id != nil {
+		fields = append(fields, quotareservation.FieldModelID)
+	}
+	if m.reference_id != nil {
+		fields = append(fields, quotareservation.FieldReferenceID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *QuotaReservationMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case quotareservation.FieldCreatedAt:
+		return m.CreatedAt()
+	case quotareservation.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case quotareservation.FieldAPIKeyID:
+		return m.APIKeyID()
+	case quotareservation.FieldProjectID:
+		return m.ProjectID()
+	case quotareservation.FieldRequestID:
+		return m.RequestID()
+	case quotareservation.FieldCost:
+		return m.Cost()
+	case quotareservation.FieldExpiresAt:
+		return m.ExpiresAt()
+	case quotareservation.FieldModelID:
+		return m.ModelID()
+	case quotareservation.FieldReferenceID:
+		return m.ReferenceID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *QuotaReservationMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case quotareservation.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case quotareservation.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case quotareservation.FieldAPIKeyID:
+		return m.OldAPIKeyID(ctx)
+	case quotareservation.FieldProjectID:
+		return m.OldProjectID(ctx)
+	case quotareservation.FieldRequestID:
+		return m.OldRequestID(ctx)
+	case quotareservation.FieldCost:
+		return m.OldCost(ctx)
+	case quotareservation.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case quotareservation.FieldModelID:
+		return m.OldModelID(ctx)
+	case quotareservation.FieldReferenceID:
+		return m.OldReferenceID(ctx)
+	}
+	return nil, fmt.Errorf("unknown QuotaReservation field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *QuotaReservationMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case quotareservation.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case quotareservation.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case quotareservation.FieldAPIKeyID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAPIKeyID(v)
+		return nil
+	case quotareservation.FieldProjectID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProjectID(v)
+		return nil
+	case quotareservation.FieldRequestID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequestID(v)
+		return nil
+	case quotareservation.FieldCost:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCost(v)
+		return nil
+	case quotareservation.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case quotareservation.FieldModelID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetModelID(v)
+		return nil
+	case quotareservation.FieldReferenceID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReferenceID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown QuotaReservation field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *QuotaReservationMutation) AddedFields() []string {
+	var fields []string
+	if m.addapi_key_id != nil {
+		fields = append(fields, quotareservation.FieldAPIKeyID)
+	}
+	if m.addproject_id != nil {
+		fields = append(fields, quotareservation.FieldProjectID)
+	}
+	if m.addcost != nil {
+		fields = append(fields, quotareservation.FieldCost)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *QuotaReservationMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case quotareservation.FieldAPIKeyID:
+		return m.AddedAPIKeyID()
+	case quotareservation.FieldProjectID:
+		return m.AddedProjectID()
+	case quotareservation.FieldCost:
+		return m.AddedCost()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *QuotaReservationMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case quotareservation.FieldAPIKeyID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAPIKeyID(v)
+		return nil
+	case quotareservation.FieldProjectID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProjectID(v)
+		return nil
+	case quotareservation.FieldCost:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCost(v)
+		return nil
+	}
+	return fmt.Errorf("unknown QuotaReservation numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *QuotaReservationMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(quotareservation.FieldProjectID) {
+		fields = append(fields, quotareservation.FieldProjectID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *QuotaReservationMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *QuotaReservationMutation) ClearField(name string) error {
+	switch name {
+	case quotareservation.FieldProjectID:
+		m.ClearProjectID()
+		return nil
+	}
+	return fmt.Errorf("unknown QuotaReservation nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *QuotaReservationMutation) ResetField(name string) error {
+	switch name {
+	case quotareservation.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case quotareservation.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case quotareservation.FieldAPIKeyID:
+		m.ResetAPIKeyID()
+		return nil
+	case quotareservation.FieldProjectID:
+		m.ResetProjectID()
+		return nil
+	case quotareservation.FieldRequestID:
+		m.ResetRequestID()
+		return nil
+	case quotareservation.FieldCost:
+		m.ResetCost()
+		return nil
+	case quotareservation.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case quotareservation.FieldModelID:
+		m.ResetModelID()
+		return nil
+	case quotareservation.FieldReferenceID:
+		m.ResetReferenceID()
+		return nil
+	}
+	return fmt.Errorf("unknown QuotaReservation field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *QuotaReservationMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.request != nil {
+		edges = append(edges, quotareservation.EdgeRequest)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *QuotaReservationMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case quotareservation.EdgeRequest:
+		if id := m.request; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *QuotaReservationMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *QuotaReservationMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *QuotaReservationMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedrequest {
+		edges = append(edges, quotareservation.EdgeRequest)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *QuotaReservationMutation) EdgeCleared(name string) bool {
+	switch name {
+	case quotareservation.EdgeRequest:
+		return m.clearedrequest
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *QuotaReservationMutation) ClearEdge(name string) error {
+	switch name {
+	case quotareservation.EdgeRequest:
+		m.ClearRequest()
+		return nil
+	}
+	return fmt.Errorf("unknown QuotaReservation unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *QuotaReservationMutation) ResetEdge(name string) error {
+	switch name {
+	case quotareservation.EdgeRequest:
+		m.ResetRequest()
+		return nil
+	}
+	return fmt.Errorf("unknown QuotaReservation edge %s", name)
+}
+
 // RequestMutation represents an operation that mutates the Request nodes in the graph.
 type RequestMutation struct {
 	config
@@ -21257,6 +22269,8 @@ type RequestMutation struct {
 	response_chunks                   *[]objects.JSONRawMessage
 	appendresponse_chunks             []objects.JSONRawMessage
 	external_id                       *string
+	video_billing                     *objects.VideoBillingSnapshot
+	video_billing_pending             *bool
 	status                            *request.Status
 	stream                            *bool
 	client_ip                         *string
@@ -21292,6 +22306,9 @@ type RequestMutation struct {
 	usage_logs                        map[int]struct{}
 	removedusage_logs                 map[int]struct{}
 	clearedusage_logs                 bool
+	quota_reservations                map[int]struct{}
+	removedquota_reservations         map[int]struct{}
+	clearedquota_reservations         bool
 	done                              bool
 	oldValue                          func(context.Context) (*Request, error)
 	predicates                        []predicate.Request
@@ -22322,6 +23339,91 @@ func (m *RequestMutation) ResetExternalID() {
 	delete(m.clearedFields, request.FieldExternalID)
 }
 
+// SetVideoBilling sets the "video_billing" field.
+func (m *RequestMutation) SetVideoBilling(obs objects.VideoBillingSnapshot) {
+	m.video_billing = &obs
+}
+
+// VideoBilling returns the value of the "video_billing" field in the mutation.
+func (m *RequestMutation) VideoBilling() (r objects.VideoBillingSnapshot, exists bool) {
+	v := m.video_billing
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVideoBilling returns the old "video_billing" field's value of the Request entity.
+// If the Request object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RequestMutation) OldVideoBilling(ctx context.Context) (v objects.VideoBillingSnapshot, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVideoBilling is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVideoBilling requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVideoBilling: %w", err)
+	}
+	return oldValue.VideoBilling, nil
+}
+
+// ClearVideoBilling clears the value of the "video_billing" field.
+func (m *RequestMutation) ClearVideoBilling() {
+	m.video_billing = nil
+	m.clearedFields[request.FieldVideoBilling] = struct{}{}
+}
+
+// VideoBillingCleared returns if the "video_billing" field was cleared in this mutation.
+func (m *RequestMutation) VideoBillingCleared() bool {
+	_, ok := m.clearedFields[request.FieldVideoBilling]
+	return ok
+}
+
+// ResetVideoBilling resets all changes to the "video_billing" field.
+func (m *RequestMutation) ResetVideoBilling() {
+	m.video_billing = nil
+	delete(m.clearedFields, request.FieldVideoBilling)
+}
+
+// SetVideoBillingPending sets the "video_billing_pending" field.
+func (m *RequestMutation) SetVideoBillingPending(b bool) {
+	m.video_billing_pending = &b
+}
+
+// VideoBillingPending returns the value of the "video_billing_pending" field in the mutation.
+func (m *RequestMutation) VideoBillingPending() (r bool, exists bool) {
+	v := m.video_billing_pending
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVideoBillingPending returns the old "video_billing_pending" field's value of the Request entity.
+// If the Request object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RequestMutation) OldVideoBillingPending(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVideoBillingPending is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVideoBillingPending requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVideoBillingPending: %w", err)
+	}
+	return oldValue.VideoBillingPending, nil
+}
+
+// ResetVideoBillingPending resets all changes to the "video_billing_pending" field.
+func (m *RequestMutation) ResetVideoBillingPending() {
+	m.video_billing_pending = nil
+}
+
 // SetStatus sets the "status" field.
 func (m *RequestMutation) SetStatus(r request.Status) {
 	m.status = &r
@@ -23177,6 +24279,60 @@ func (m *RequestMutation) ResetUsageLogs() {
 	m.removedusage_logs = nil
 }
 
+// AddQuotaReservationIDs adds the "quota_reservations" edge to the QuotaReservation entity by ids.
+func (m *RequestMutation) AddQuotaReservationIDs(ids ...int) {
+	if m.quota_reservations == nil {
+		m.quota_reservations = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.quota_reservations[ids[i]] = struct{}{}
+	}
+}
+
+// ClearQuotaReservations clears the "quota_reservations" edge to the QuotaReservation entity.
+func (m *RequestMutation) ClearQuotaReservations() {
+	m.clearedquota_reservations = true
+}
+
+// QuotaReservationsCleared reports if the "quota_reservations" edge to the QuotaReservation entity was cleared.
+func (m *RequestMutation) QuotaReservationsCleared() bool {
+	return m.clearedquota_reservations
+}
+
+// RemoveQuotaReservationIDs removes the "quota_reservations" edge to the QuotaReservation entity by IDs.
+func (m *RequestMutation) RemoveQuotaReservationIDs(ids ...int) {
+	if m.removedquota_reservations == nil {
+		m.removedquota_reservations = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.quota_reservations, ids[i])
+		m.removedquota_reservations[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedQuotaReservations returns the removed IDs of the "quota_reservations" edge to the QuotaReservation entity.
+func (m *RequestMutation) RemovedQuotaReservationsIDs() (ids []int) {
+	for id := range m.removedquota_reservations {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// QuotaReservationsIDs returns the "quota_reservations" edge IDs in the mutation.
+func (m *RequestMutation) QuotaReservationsIDs() (ids []int) {
+	for id := range m.quota_reservations {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetQuotaReservations resets all changes to the "quota_reservations" edge.
+func (m *RequestMutation) ResetQuotaReservations() {
+	m.quota_reservations = nil
+	m.clearedquota_reservations = false
+	m.removedquota_reservations = nil
+}
+
 // Where appends a list predicates to the RequestMutation builder.
 func (m *RequestMutation) Where(ps ...predicate.Request) {
 	m.predicates = append(m.predicates, ps...)
@@ -23211,7 +24367,7 @@ func (m *RequestMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RequestMutation) Fields() []string {
-	fields := make([]string, 0, 30)
+	fields := make([]string, 0, 32)
 	if m.created_at != nil {
 		fields = append(fields, request.FieldCreatedAt)
 	}
@@ -23268,6 +24424,12 @@ func (m *RequestMutation) Fields() []string {
 	}
 	if m.external_id != nil {
 		fields = append(fields, request.FieldExternalID)
+	}
+	if m.video_billing != nil {
+		fields = append(fields, request.FieldVideoBilling)
+	}
+	if m.video_billing_pending != nil {
+		fields = append(fields, request.FieldVideoBillingPending)
 	}
 	if m.status != nil {
 		fields = append(fields, request.FieldStatus)
@@ -23348,6 +24510,10 @@ func (m *RequestMutation) Field(name string) (ent.Value, bool) {
 		return m.ChannelID()
 	case request.FieldExternalID:
 		return m.ExternalID()
+	case request.FieldVideoBilling:
+		return m.VideoBilling()
+	case request.FieldVideoBillingPending:
+		return m.VideoBillingPending()
 	case request.FieldStatus:
 		return m.Status()
 	case request.FieldStream:
@@ -23417,6 +24583,10 @@ func (m *RequestMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldChannelID(ctx)
 	case request.FieldExternalID:
 		return m.OldExternalID(ctx)
+	case request.FieldVideoBilling:
+		return m.OldVideoBilling(ctx)
+	case request.FieldVideoBillingPending:
+		return m.OldVideoBillingPending(ctx)
 	case request.FieldStatus:
 		return m.OldStatus(ctx)
 	case request.FieldStream:
@@ -23580,6 +24750,20 @@ func (m *RequestMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetExternalID(v)
+		return nil
+	case request.FieldVideoBilling:
+		v, ok := value.(objects.VideoBillingSnapshot)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVideoBilling(v)
+		return nil
+	case request.FieldVideoBillingPending:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVideoBillingPending(v)
 		return nil
 	case request.FieldStatus:
 		v, ok := value.(request.Status)
@@ -23784,6 +24968,9 @@ func (m *RequestMutation) ClearedFields() []string {
 	if m.FieldCleared(request.FieldExternalID) {
 		fields = append(fields, request.FieldExternalID)
 	}
+	if m.FieldCleared(request.FieldVideoBilling) {
+		fields = append(fields, request.FieldVideoBilling)
+	}
 	if m.FieldCleared(request.FieldMetricsLatencyMs) {
 		fields = append(fields, request.FieldMetricsLatencyMs)
 	}
@@ -23848,6 +25035,9 @@ func (m *RequestMutation) ClearField(name string) error {
 		return nil
 	case request.FieldExternalID:
 		m.ClearExternalID()
+		return nil
+	case request.FieldVideoBilling:
+		m.ClearVideoBilling()
 		return nil
 	case request.FieldMetricsLatencyMs:
 		m.ClearMetricsLatencyMs()
@@ -23932,6 +25122,12 @@ func (m *RequestMutation) ResetField(name string) error {
 	case request.FieldExternalID:
 		m.ResetExternalID()
 		return nil
+	case request.FieldVideoBilling:
+		m.ResetVideoBilling()
+		return nil
+	case request.FieldVideoBillingPending:
+		m.ResetVideoBillingPending()
+		return nil
 	case request.FieldStatus:
 		m.ResetStatus()
 		return nil
@@ -23971,7 +25167,7 @@ func (m *RequestMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *RequestMutation) AddedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 9)
 	if m.request_body_chunks != nil {
 		edges = append(edges, request.EdgeRequestBodyChunks)
 	}
@@ -23995,6 +25191,9 @@ func (m *RequestMutation) AddedEdges() []string {
 	}
 	if m.usage_logs != nil {
 		edges = append(edges, request.EdgeUsageLogs)
+	}
+	if m.quota_reservations != nil {
+		edges = append(edges, request.EdgeQuotaReservations)
 	}
 	return edges
 }
@@ -24041,13 +25240,19 @@ func (m *RequestMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case request.EdgeQuotaReservations:
+		ids := make([]ent.Value, 0, len(m.quota_reservations))
+		for id := range m.quota_reservations {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *RequestMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 9)
 	if m.removedrequest_body_chunks != nil {
 		edges = append(edges, request.EdgeRequestBodyChunks)
 	}
@@ -24056,6 +25261,9 @@ func (m *RequestMutation) RemovedEdges() []string {
 	}
 	if m.removedusage_logs != nil {
 		edges = append(edges, request.EdgeUsageLogs)
+	}
+	if m.removedquota_reservations != nil {
+		edges = append(edges, request.EdgeQuotaReservations)
 	}
 	return edges
 }
@@ -24082,13 +25290,19 @@ func (m *RequestMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case request.EdgeQuotaReservations:
+		ids := make([]ent.Value, 0, len(m.removedquota_reservations))
+		for id := range m.removedquota_reservations {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *RequestMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 9)
 	if m.clearedrequest_body_chunks {
 		edges = append(edges, request.EdgeRequestBodyChunks)
 	}
@@ -24113,6 +25327,9 @@ func (m *RequestMutation) ClearedEdges() []string {
 	if m.clearedusage_logs {
 		edges = append(edges, request.EdgeUsageLogs)
 	}
+	if m.clearedquota_reservations {
+		edges = append(edges, request.EdgeQuotaReservations)
+	}
 	return edges
 }
 
@@ -24136,6 +25353,8 @@ func (m *RequestMutation) EdgeCleared(name string) bool {
 		return m.clearedchannel
 	case request.EdgeUsageLogs:
 		return m.clearedusage_logs
+	case request.EdgeQuotaReservations:
+		return m.clearedquota_reservations
 	}
 	return false
 }
@@ -24190,6 +25409,9 @@ func (m *RequestMutation) ResetEdge(name string) error {
 		return nil
 	case request.EdgeUsageLogs:
 		m.ResetUsageLogs()
+		return nil
+	case request.EdgeQuotaReservations:
+		m.ResetQuotaReservations()
 		return nil
 	}
 	return fmt.Errorf("unknown Request edge %s", name)

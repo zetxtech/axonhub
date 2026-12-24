@@ -21,7 +21,8 @@ const (
 	// RequestTypeModeration is the content moderation request type, maps to /v1/moderations.
 	RequestTypeModeration RequestType = "moderation"
 	// RequestTypeAlphaSearch is the Codex/CPA alpha search request type, maps to /v1/alpha/search.
-	RequestTypeAlphaSearch RequestType = "alpha_search"
+	RequestTypeAlphaSearch   RequestType = "alpha_search"
+	RequestTypeDeepSeekTools RequestType = "deepseek_tools"
 
 	// RequestTypeSystemOne represents a System One decision inference request.
 	RequestTypeSystemOne RequestType = "systemone"
@@ -44,6 +45,7 @@ func AllRequestTypes() []RequestType {
 		RequestTypeTranslation,
 		RequestTypeModeration,
 		RequestTypeAlphaSearch,
+		RequestTypeDeepSeekTools,
 		RequestTypeSystemOne,
 		RequestTypeDecisions,
 		RequestTypeRealtime,
@@ -78,6 +80,7 @@ const (
 	APIFormatOpenAITranslation   APIFormat = "openai/audio_translations"
 	APIFormatOpenAIModeration    APIFormat = "openai/moderations"
 	APIFormatOpenAIAlphaSearch   APIFormat = "openai/alpha_search"
+	APIFormatDeepSeekTools       APIFormat = "deepseek/tools"
 	APIFormatGeminiContents      APIFormat = "gemini/contents"
 	APIFormatGeminiInteractions  APIFormat = "gemini/interactions"
 	APIFormatAnthropicMessage    APIFormat = "anthropic/messages"
@@ -123,6 +126,7 @@ func AllAPIFormats() []APIFormat {
 		APIFormatOpenAITranslation,
 		APIFormatOpenAIModeration,
 		APIFormatOpenAIAlphaSearch,
+		APIFormatDeepSeekTools,
 		APIFormatGeminiContents,
 		APIFormatGeminiInteractions,
 		APIFormatAnthropicMessage,

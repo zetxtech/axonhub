@@ -1,6 +1,9 @@
 package biz
 
 import (
+	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -10,15 +13,19 @@ import (
 	"github.com/looplj/axonhub/llm"
 )
 
-func unitsInMillionTokens(units int64) decimal.Decimal {
+func scaledUnits(units, divisor int64) decimal.Decimal {
 	if units <= 0 {
 		return decimal.Zero
 	}
 
-	return decimal.NewFromInt(units).Div(decimal.NewFromInt(1_000_000))
+	return decimal.NewFromInt(units).Div(decimal.NewFromInt(divisor))
 }
 
 func computeItemSubtotal(quantity int64, pricing objects.Pricing) (objects.CostItem, decimal.Decimal) {
+	return computeScaledItemSubtotal(quantity, pricing, 1_000_000, 1)
+}
+
+func computeScaledItemSubtotal(quantity int64, pricing objects.Pricing, divisor, tierScale int64) (objects.CostItem, decimal.Decimal) {
 	item := objects.CostItem{
 		Quantity: quantity,
 	}
@@ -34,7 +41,7 @@ func computeItemSubtotal(quantity int64, pricing objects.Pricing) (objects.CostI
 		return item, decimal.Zero
 	case objects.PricingModeUsagePerUnit:
 		if pricing.UsagePerUnit != nil {
-			sub := pricing.UsagePerUnit.Mul(unitsInMillionTokens(quantity))
+			sub := pricing.UsagePerUnit.Mul(scaledUnits(quantity, divisor))
 			item.Subtotal = sub
 
 			return item, sub
@@ -50,37 +57,38 @@ func computeItemSubtotal(quantity int64, pricing objects.Pricing) (objects.CostI
 
 			for _, tier := range pricing.UsageTiered.Tiers {
 				var tierUnits int64
+				upTo := scaledTierBound(tier.UpTo, tierScale)
 
-				if tier.UpTo != nil {
-					if quantity <= *tier.UpTo {
+				if upTo != nil {
+					if quantity <= *upTo {
 						tierUnits = max(quantity-prevUpTo, 0)
 					} else {
-						tierUnits = max(*tier.UpTo-prevUpTo, 0)
+						tierUnits = max(*upTo-prevUpTo, 0)
 					}
 				} else {
 					tierUnits = max(quantity-prevUpTo, 0)
 				}
 
 				if tierUnits <= 0 {
-					if tier.UpTo != nil && quantity <= *tier.UpTo {
+					if upTo != nil && quantity <= *upTo {
 						break
 					}
 
-					prevUpTo = getUpToOrZero(tier.UpTo)
+					prevUpTo = getUpToOrZero(upTo)
 
 					continue
 				}
 
-				sub := tier.PricePerUnit.Mul(unitsInMillionTokens(tierUnits))
+				sub := tier.PricePerUnit.Mul(scaledUnits(tierUnits, divisor))
 				total = total.Add(sub)
 				item.TierBreakdown = append(item.TierBreakdown, objects.TierCost{
 					UpTo:     tier.UpTo,
 					Units:    tierUnits,
 					Subtotal: sub,
 				})
-				prevUpTo = getUpToOrZero(tier.UpTo)
+				prevUpTo = getUpToOrZero(upTo)
 
-				if tier.UpTo != nil && quantity <= *tier.UpTo {
+				if upTo != nil && quantity <= *upTo {
 					break
 				}
 			}
@@ -96,7 +104,8 @@ func computeItemSubtotal(quantity int64, pricing objects.Pricing) (objects.CostI
 			matchedIdx := -1
 
 			for i, tier := range pricing.UsageTiered.Tiers {
-				if tier.UpTo != nil && quantity <= *tier.UpTo {
+				upTo := scaledTierBound(tier.UpTo, tierScale)
+				if upTo != nil && quantity <= *upTo {
 					matchedIdx = i
 					break
 				}
@@ -109,7 +118,7 @@ func computeItemSubtotal(quantity int64, pricing objects.Pricing) (objects.CostI
 
 			if matchedIdx >= 0 {
 				matchedTier := pricing.UsageTiered.Tiers[matchedIdx]
-				sub := matchedTier.PricePerUnit.Mul(unitsInMillionTokens(quantity))
+				sub := matchedTier.PricePerUnit.Mul(scaledUnits(quantity, divisor))
 				item.Subtotal = sub
 				item.TierBreakdown = []objects.TierCost{
 					{
@@ -131,6 +140,17 @@ func computeItemSubtotal(quantity int64, pricing objects.Pricing) (objects.CostI
 	}
 }
 
+func scaledTierBound(bound *int64, scale int64) *int64 {
+	if bound == nil {
+		return nil
+	}
+	value := int64(math.MaxInt64)
+	if *bound <= math.MaxInt64/scale {
+		value = *bound * scale
+	}
+	return &value
+}
+
 func getUpToOrZero(v *int64) int64 {
 	if v == nil {
 		return 0
@@ -142,6 +162,12 @@ func getUpToOrZero(v *int64) int64 {
 // ComputeUsageCost calculates total cost and cost items breakdown for the given usage and model price.
 // The now parameter is used for time-based schedule matching.
 func ComputeUsageCost(usage *llm.Usage, price objects.ModelPrice, now time.Time) ([]objects.CostItem, decimal.Decimal) {
+	items, total, _ := ComputeUsageCostChecked(usage, price, now)
+	return items, total
+}
+
+// ComputeUsageCostChecked reports missing measurements instead of treating them as zero.
+func ComputeUsageCostChecked(usage *llm.Usage, price objects.ModelPrice, now time.Time) ([]objects.CostItem, decimal.Decimal, error) {
 	return computeUsageCostWithItems(usage, effectivePriceItems(price, now))
 }
 
@@ -240,13 +266,43 @@ func realtimeAudioTokens(total, audio int64) int64 {
 	return min(audio, total)
 }
 
-func computeUsageCostWithItems(usage *llm.Usage, priceItems []objects.ModelPriceItem) ([]objects.CostItem, decimal.Decimal) {
+func computeUsageCostWithItems(usage *llm.Usage, priceItems []objects.ModelPriceItem) ([]objects.CostItem, decimal.Decimal, error) {
+	if usage == nil {
+		return nil, decimal.Zero, fmt.Errorf("usage is required")
+	}
 	var items []objects.CostItem
 
 	total := decimal.Zero
 
 	for _, it := range priceItems {
 		if objects.IsRealtimePriceItemCode(it.ItemCode) {
+			continue
+		}
+		if it.Pricing.Mode == objects.PricingModeExpression {
+			if it.Pricing.Expression == nil {
+				return nil, decimal.Zero, fmt.Errorf("missing pricing expression for %s", it.ItemCode)
+			}
+			sub, err := objects.EvaluatePricingExpression(*it.Pricing.Expression, pricingExpressionParameters(usage.Metering))
+			if err != nil {
+				return nil, decimal.Zero, fmt.Errorf("evaluate pricing expression for %s: %w", it.ItemCode, err)
+			}
+			quantity, _, _, _ := meteredQuantity(usage.Metering, it.ItemCode)
+			items = append(items, objects.CostItem{ItemCode: it.ItemCode, Quantity: quantity, Subtotal: sub})
+			total = total.Add(sub)
+			continue
+		}
+		if isMeteredPriceItem(it.ItemCode) {
+			quantity, divisor, tierScale, err := meteredQuantity(usage.Metering, it.ItemCode)
+			if err != nil {
+				return nil, decimal.Zero, err
+			}
+			item, sub := objects.CostItem{Quantity: quantity}, decimal.Zero
+			if quantity > 0 {
+				item, sub = computeScaledItemSubtotal(quantity, it.Pricing, divisor, tierScale)
+			}
+			item.ItemCode = it.ItemCode
+			items = append(items, item)
+			total = total.Add(sub)
 			continue
 		}
 
@@ -316,7 +372,115 @@ func computeUsageCostWithItems(usage *llm.Usage, priceItems []objects.ModelPrice
 		total = total.Add(sub)
 	}
 
-	return items, total
+	return items, total, nil
+}
+
+func pricingExpressionParameters(usage *llm.MeteringUsage) map[string]any {
+	parameters := make(map[string]any)
+	if usage == nil {
+		return parameters
+	}
+	maps.Copy(parameters, usage.Parameters)
+	metadata, _ := parameters["metadata"].(map[string]any)
+	metadata = maps.Clone(metadata)
+	if metadata == nil {
+		metadata = make(map[string]any)
+	}
+	delete(metadata, "deepseek_tools")
+	if usage.BillableCharacters != nil {
+		metadata["deepseek_tools"] = map[string]any{"billable_characters": float64(*usage.BillableCharacters)}
+	}
+	parameters["metadata"] = metadata
+	return parameters
+}
+
+func isMeteredPriceItem(code objects.PriceItemCode) bool {
+	switch code {
+	case objects.PriceItemCodeRequests, objects.PriceItemCodeAudioMilliseconds,
+		objects.PriceItemCodeVideoMilliseconds, objects.PriceItemCodePages, objects.PriceItemCodeCharacters:
+		return true
+	default:
+		return false
+	}
+}
+
+func meteredQuantity(usage *llm.MeteringUsage, code objects.PriceItemCode) (quantity, divisor, tierScale int64, err error) {
+	var value *int64
+	divisor, tierScale = 1, 1
+	if usage != nil {
+		switch code {
+		case objects.PriceItemCodeRequests:
+			value = usage.Requests
+		case objects.PriceItemCodeAudioMilliseconds:
+			value, divisor, tierScale = usage.AudioMilliseconds, 1_000, 1_000
+		case objects.PriceItemCodeVideoMilliseconds:
+			value, divisor, tierScale = usage.VideoMilliseconds, 1_000, 1_000
+		case objects.PriceItemCodePages:
+			value = usage.Pages
+		case objects.PriceItemCodeCharacters:
+			value, divisor = usage.BillableCharacters, 1_000_000
+		}
+	}
+	if value == nil {
+		return 0, 0, 0, fmt.Errorf("missing billing quantity for %s", code)
+	}
+	if *value < 0 {
+		return 0, 0, 0, fmt.Errorf("negative billing quantity for %s", code)
+	}
+	return *value, divisor, tierScale, nil
+}
+
+// EstimateRequestCost computes the cost of a request from the quantities known
+// before the provider responds. Quantities that only exist after the response
+// (tokens, pages, audio duration) are skipped, so the result is a lower bound
+// used to hold quota. Files report false when the price has nothing estimable.
+func EstimateRequestCost(price objects.ModelPrice, metering *llm.MeteringUsage, now time.Time) (decimal.Decimal, bool) {
+	total := decimal.Zero
+	estimated := false
+
+	for _, item := range effectivePriceItems(price, now) {
+		subtotal, ok := estimateItemSubtotal(item.ItemCode, item.Pricing, metering)
+		if !ok {
+			continue
+		}
+
+		estimated = true
+		total = total.Add(subtotal)
+	}
+
+	return total, estimated
+}
+
+func estimateItemSubtotal(code objects.PriceItemCode, pricing objects.Pricing, metering *llm.MeteringUsage) (decimal.Decimal, bool) {
+	if objects.IsRealtimePriceItemCode(code) {
+		return decimal.Zero, false
+	}
+
+	if isMeteredPriceItem(code) {
+		usage := metering
+		if usage == nil {
+			usage = &llm.MeteringUsage{}
+		}
+
+		quantity, divisor, tierScale, err := meteredQuantity(usage, code)
+		if err != nil {
+			return decimal.Zero, false
+		}
+
+		_, subtotal := computeScaledItemSubtotal(quantity, pricing, divisor, tierScale)
+
+		return subtotal, true
+	}
+
+	if pricing.Mode == objects.PricingModeExpression {
+		return decimal.Zero, false
+	}
+
+	if pricing.Mode == objects.PricingModeFlatFee && pricing.FlatFee != nil {
+		return *pricing.FlatFee, true
+	}
+
+	return decimal.Zero, false
 }
 
 // findMatchingOverride finds the highest priority override that matches the current time.

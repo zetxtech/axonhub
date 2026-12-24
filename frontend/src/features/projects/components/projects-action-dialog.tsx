@@ -19,6 +19,7 @@ import { useProjectsContext } from '../context/projects-context';
 import { useCreateProject, useUpdateProject, useArchiveProject, useActivateProject, useDeleteProject, useUpdateProjectProfiles } from '../data/projects';
 import { createProjectInputSchema, updateProjectInputSchema, type UpdateProjectProfilesInput } from '../data/schema';
 import { ProjectProfilesDialog } from './project-profiles-dialog';
+import { ProjectQuotaDialog } from './project-quota-dialog';
 
 // Create Project Dialog
 export function CreateProjectDialog() {
@@ -375,6 +376,19 @@ function ProjectProfilesDialogWrapper() {
   );
 }
 
+// Project Quota Dialog Wrapper
+function ProjectQuotaDialogWrapper() {
+  const { quotaProject, setQuotaProject } = useProjectsContext();
+
+  return (
+    <ProjectQuotaDialog
+      open={!!quotaProject}
+      onOpenChange={(open) => !open && setQuotaProject(null)}
+      project={quotaProject}
+    />
+  );
+}
+
 // Combined Dialogs Component
 export function ProjectsDialogs() {
   return (
@@ -385,6 +399,7 @@ export function ProjectsDialogs() {
       <ActivateProjectDialog />
       <DeleteProjectDialog />
       <ProjectProfilesDialogWrapper />
+      <ProjectQuotaDialogWrapper />
     </>
   );
 }

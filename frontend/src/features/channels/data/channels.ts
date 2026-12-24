@@ -848,6 +848,7 @@ const GET_CHANNEL_MODEL_PRICES_QUERY = `
                   pricePerUnit
                 }
               }
+              expression
             }
             promptWriteCacheVariants {
               variantCode
@@ -861,6 +862,7 @@ const GET_CHANNEL_MODEL_PRICES_QUERY = `
                     pricePerUnit
                   }
                 }
+                expression
               }
             }
           }
@@ -892,6 +894,7 @@ const GET_CHANNEL_MODEL_PRICES_QUERY = `
                       pricePerUnit
                     }
                   }
+                  expression
                 }
               }
             }
@@ -921,6 +924,7 @@ const SAVE_CHANNEL_MODEL_PRICES_MUTATION = `
                 pricePerUnit
               }
             }
+            expression
           }
           promptWriteCacheVariants {
             variantCode
@@ -934,6 +938,7 @@ const SAVE_CHANNEL_MODEL_PRICES_MUTATION = `
                   pricePerUnit
                 }
               }
+              expression
             }
           }
         }

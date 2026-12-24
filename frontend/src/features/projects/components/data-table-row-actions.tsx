@@ -1,7 +1,7 @@
 import React from 'react';
 import { DotsHorizontalIcon } from '@radix-ui/react-icons';
 import { Row } from '@tanstack/react-table';
-import { IconEdit, IconSettings, IconTrash } from '@tabler/icons-react';
+import { IconEdit, IconGauge, IconSettings, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,8 @@ interface DataTableRowActionsProps {
 export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const { t } = useTranslation();
   const project = row.original;
-  const { setEditingProject, setArchivingProject, setActivatingProject, setDeletingProject, setProfilesProject } = useProjectsContext();
+  const { setEditingProject, setArchivingProject, setActivatingProject, setDeletingProject, setProfilesProject, setQuotaProject } =
+    useProjectsContext();
   const { projectPermissions } = usePermissions();
   const [open, setOpen] = React.useState(false);
 
@@ -34,6 +35,11 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const handleProfiles = () => {
     setOpen(false);
     setTimeout(() => setProfilesProject(project), 0);
+  };
+
+  const handleQuota = () => {
+    setOpen(false);
+    setTimeout(() => setQuotaProject(project), 0);
   };
 
   const handleEdit = () => {
@@ -80,6 +86,13 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           <DropdownMenuItem onClick={handleProfiles}>
             <IconSettings className='mr-2 h-4 w-4' />
             {t('projects.profiles.title')}
+          </DropdownMenuItem>
+        )}
+
+        {projectPermissions.canWrite && (
+          <DropdownMenuItem onClick={handleQuota}>
+            <IconGauge className='mr-2 h-4 w-4' />
+            {t('projects.quota.title')}
           </DropdownMenuItem>
         )}
 
