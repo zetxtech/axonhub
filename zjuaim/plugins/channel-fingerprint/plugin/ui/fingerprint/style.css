@@ -530,3 +530,89 @@ footer.disclaimer {
 .hidden {
   display: none !important;
 }
+
+.combo {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.combo-input {
+  flex: 1;
+  padding-right: 34px;
+}
+
+.combo-input[readonly] {
+  cursor: pointer;
+}
+
+.combo-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground, #5c6470);
+  font: inherit;
+  line-height: 1;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.combo-toggle:hover {
+  background: var(--muted, #f2f4f7);
+}
+
+.combo-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--popover, var(--card, #ffffff));
+  color: var(--popover-foreground, inherit);
+  border: 1px solid var(--border, #e3e6eb);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.combo-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.combo-option:hover,
+.combo-option.active {
+  background: var(--muted, #f2f4f7);
+}
+
+.combo-option.selected {
+  font-weight: 600;
+}
+
+.combo-option .combo-sub {
+  flex: none;
+  color: var(--muted-foreground, #5c6470);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.combo-empty {
+  padding: 7px 9px;
+  color: var(--muted-foreground, #5c6470);
+  font-size: 12px;
+}

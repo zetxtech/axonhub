@@ -140,18 +140,6 @@ function joinURL(base, path) {
   return b + (p.startsWith("/") ? p : "/" + p);
 }
 
-function parseHeaderLines(text) {
-  const headers = {};
-  for (const raw of String(text ?? "").split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    const idx = line.indexOf(":");
-    if (idx <= 0) continue;
-    headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-  }
-  return headers;
-}
-
 function pickClaim(model) {
   const lower = String(model ?? "").toLowerCase();
   for (const rule of CLAIM_RULES) {
@@ -207,6 +195,277 @@ async function gql(query, variables) {
   return result.data;
 }
 
+// ---------------------------------------------------------------- combobox
+
+// 自定义可搜索下拉：原生 <select> 不能搜索、选项多时不好用。
+// - filterable: 输入框内容用于过滤选项；allowCustom 时未选中的输入文本也作为值；
+// - filterable 为 false 时输入框只读，点击/方向键展开选择。
+function createCombobox({ root, filterable = true, allowCustom = false, onChange }) {
+  const input = root.querySelector(".combo-input");
+  const list = root.querySelector(".combo-list");
+  const toggle = root.querySelector(".combo-toggle");
+  const st = { options: [], value: "", label: "", open: false, active: -1, visible: [], disabled: false };
+
+  function optLabel(o) {
+    return o.label ?? o.value;
+  }
+
+  function matches(o, term) {
+    if (!term) return true;
+    return `${optLabel(o)} ${o.value} ${o.sub ?? ""}`.toLowerCase().includes(term);
+  }
+
+  function visibleOptions() {
+    const term = filterable && st.open ? input.value.trim().toLowerCase() : "";
+    // 已选中时输入框显示的是标签，不拿它当过滤词。
+    const filtering = term && !(st.value && input.value === st.label);
+    return st.options.filter((o) => matches(o, filtering ? term : ""));
+  }
+
+  function renderList() {
+    st.visible = visibleOptions();
+    if (st.active >= st.visible.length) st.active = st.visible.length - 1;
+    list.innerHTML = "";
+    if (!st.visible.length) {
+      const empty = document.createElement("li");
+      empty.className = "combo-empty";
+      empty.textContent = allowCustom ? "无匹配项，将按输入内容使用" : "无匹配项";
+      list.append(empty);
+      return;
+    }
+    st.visible.forEach((o, index) => {
+      const li = document.createElement("li");
+      li.className = "combo-option" + (o.value === st.value ? " selected" : "") + (index === st.active ? " active" : "");
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", o.value === st.value ? "true" : "false");
+      const main = document.createElement("span");
+      main.textContent = optLabel(o);
+      li.append(main);
+      if (o.sub) {
+        const sub = document.createElement("span");
+        sub.className = "combo-sub";
+        sub.textContent = o.sub;
+        li.append(sub);
+      }
+      li.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        choose(o);
+      });
+      list.append(li);
+    });
+  }
+
+  function setOpen(open) {
+    if (st.disabled) return;
+    st.open = open;
+    input.setAttribute("aria-expanded", open ? "true" : "false");
+    list.hidden = !open;
+    if (open) {
+      st.active = Math.max(0, st.visible.findIndex((o) => o.value === st.value));
+      renderList();
+      st.visible[st.active]?.scrollIntoView?.({ block: "nearest" });
+    } else {
+      st.active = -1;
+      list.innerHTML = "";
+    }
+  }
+
+  function choose(o) {
+    st.value = o.value;
+    st.label = optLabel(o);
+    input.value = optLabel(o);
+    setOpen(false);
+    onChange?.(o);
+  }
+
+  function onInput() {
+    if (!filterable) return;
+    if (allowCustom) {
+      st.value = input.value.trim();
+      st.label = input.value.trim();
+    } else {
+      st.value = "";
+      st.label = "";
+    }
+    setOpen(true);
+    onChange?.({ value: st.value, label: st.label, custom: true });
+  }
+
+  function onKeydown(event) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!st.open) {
+        setOpen(true);
+        return;
+      }
+      if (!st.visible.length) return;
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      st.active = (st.active + delta + st.visible.length) % st.visible.length;
+      renderList();
+      st.visible[st.active]?.scrollIntoView?.({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      if (st.open && st.visible[st.active]) {
+        event.preventDefault();
+        choose(st.visible[st.active]);
+      }
+    } else if (event.key === "Escape") {
+      setOpen(false);
+      if (!allowCustom) input.value = st.label;
+    }
+  }
+
+  function onBlur() {
+    // 延迟关闭，让选项的 mousedown 先处理。
+    setTimeout(() => {
+      if (!root.contains(document.activeElement)) {
+        setOpen(false);
+        if (!allowCustom) input.value = st.label;
+        else if (st.value) input.value = st.label || st.value;
+      }
+    }, 120);
+  }
+
+  input.addEventListener("focus", () => {
+    if (filterable && !allowCustom) input.select();
+    setOpen(true);
+  });
+  input.addEventListener("click", () => setOpen(true));
+  input.addEventListener("input", onInput);
+  input.addEventListener("keydown", onKeydown);
+  input.addEventListener("blur", onBlur);
+  toggle?.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    if (st.disabled) return;
+    if (st.open) setOpen(false);
+    else {
+      input.focus();
+      setOpen(true);
+    }
+  });
+
+  return {
+    getValue: () => st.value,
+    setOptions(options) {
+      st.options = options ?? [];
+      if (st.value && !st.options.some((o) => o.value === st.value)) {
+        if (!allowCustom) {
+          st.value = "";
+          st.label = "";
+          input.value = "";
+        }
+      }
+      if (st.open) renderList();
+    },
+    setValue(value, { silent = false } = {}) {
+      const hit = st.options.find((o) => o.value === value);
+      if (hit) {
+        st.value = hit.value;
+        st.label = optLabel(hit);
+        input.value = optLabel(hit);
+      } else if (allowCustom) {
+        st.value = value ?? "";
+        st.label = value ?? "";
+        input.value = value ?? "";
+      } else {
+        st.value = "";
+        st.label = "";
+        input.value = "";
+      }
+      if (!silent) onChange?.({ value: st.value, label: st.label });
+    },
+    setDisabled(disabled) {
+      st.disabled = !!disabled;
+      input.disabled = st.disabled;
+      if (toggle) toggle.disabled = st.disabled;
+      if (st.disabled) setOpen(false);
+    },
+    close: () => setOpen(false),
+    focus: () => input.focus(),
+  };
+}
+
+const combos = {};
+
+// ---------------------------------------------------------------- headers
+
+const CLEAR_HEADER_DIRECTIVE = "__AXONHUB_CLEAR__";
+
+function headerBag(initial = {}) {
+  const entries = new Map();
+  const bag = {
+    set(name, value) {
+      entries.set(String(name).toLowerCase(), { name: String(name), values: [String(value ?? "")] });
+      return bag;
+    },
+    add(name, value) {
+      const key = String(name).toLowerCase();
+      const cur = entries.get(key);
+      if (cur) cur.values.push(String(value ?? ""));
+      else entries.set(key, { name: String(name), values: [String(value ?? "")] });
+      return bag;
+    },
+    del(name) {
+      entries.delete(String(name).toLowerCase());
+      return bag;
+    },
+    values(name) {
+      return entries.get(String(name).toLowerCase())?.values ?? [];
+    },
+    toObject() {
+      const out = {};
+      for (const { name, values } of entries.values()) {
+        out[name] = values.length > 1 ? values.join(", ") : values[0];
+      }
+      return out;
+    },
+  };
+  for (const [name, value] of Object.entries(initial)) bag.set(name, value);
+  return bag;
+}
+
+// 与宿主 ApplyModelFetchHeaderOverrides 同语义：带 condition 的操作跳过，
+// 含 {{...}} 模板变量的 set 跳过（探测没有请求上下文可渲染），__AXONHUB_CLEAR__ 表示删除。
+function applyHeaderOverrideOps(bag, ops) {
+  for (const op of ops ?? []) {
+    if (op.condition) continue;
+    switch (op.op) {
+      case "set":
+        if (String(op.value ?? "").includes("{{")) continue;
+        if (op.value === CLEAR_HEADER_DIRECTIVE) bag.del(op.path);
+        else bag.set(op.path, op.value);
+        break;
+      case "delete":
+        bag.del(op.path);
+        break;
+      case "rename": {
+        const values = bag.values(op.from);
+        if (!values.length) continue;
+        bag.del(op.from);
+        for (const value of values) bag.add(op.to, value);
+        break;
+      }
+      case "copy":
+        for (const value of bag.values(op.from)) bag.add(op.to, value);
+        break;
+    }
+  }
+}
+
+// 探测请求头 = 鉴权/类型 + 渠道「覆盖设置」里的请求头覆盖（自动应用，不需要手工填写）。
+function requestHeaders(channel, key, { json = true } = {}) {
+  const bag = headerBag();
+  if (key) bag.set("Authorization", `Bearer ${key}`);
+  if (json) bag.set("Content-Type", "application/json");
+  applyHeaderOverrideOps(bag, channel?.settings?.headerOverrideOperations ?? []);
+  return bag.toObject();
+}
+
+function maskKey(key) {
+  const text = String(key ?? "");
+  if (text.length <= 10) return `${text.slice(0, 2)}…${text.slice(-2)}`;
+  return `${text.slice(0, 6)}…${text.slice(-4)}`;
+}
+
 // ---------------------------------------------------------------- channels
 
 async function loadChannels() {
@@ -216,7 +475,10 @@ async function loadChannels() {
         id name type baseURL status
         supportedModels
         allModelEntries { requestModel actualModel source }
-        settings { modelMappings { from to } }
+        settings {
+          modelMappings { from to }
+          headerOverrideOperations { op path from to value condition }
+        }
         credentials { apiKey apiKeys isOAuth }
         defaultEndpoints { apiFormat path baseURL }
         endpoints { apiFormat path baseURL }
@@ -224,57 +486,95 @@ async function loadChannels() {
     }
   }`);
   state.channels = (data.channels?.edges ?? []).map((e) => e.node);
-  const select = $("#channel-select");
-  select.innerHTML = "";
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = "请选择渠道";
-  select.append(placeholder);
-  for (const ch of state.channels) {
-    const option = document.createElement("option");
-    option.value = ch.id;
-    option.textContent = `${ch.name}（${ch.type}${ch.status === "enabled" ? "" : " · " + ch.status}）`;
-    select.append(option);
-  }
-  select.addEventListener("change", onChannelChange);
+  combos["channel-combo"].setOptions(
+    state.channels.map((ch) => ({
+      value: ch.id,
+      label: ch.name,
+      sub: ch.type + (ch.status === "enabled" ? "" : ` · ${ch.status}`),
+    })),
+  );
+  combos["channel-combo"].setDisabled(false);
 }
 
 function currentChannel() {
-  const id = $("#channel-select").value;
+  const id = combos["channel-combo"].getValue();
   return state.channels.find((ch) => ch.id === id) ?? null;
+}
+
+function channelKeys(ch) {
+  const creds = ch?.credentials ?? {};
+  const keys = [...(creds.apiKeys ?? [])];
+  if (creds.apiKey) keys.unshift(creds.apiKey);
+  return [...new Set(keys.filter(Boolean))];
 }
 
 function onChannelChange() {
   const ch = currentChannel();
-  const list = $("#model-list");
-  const input = $("#model-input");
   state.entries = new Map();
-  list.innerHTML = "";
-  input.value = "";
-  $("#model-hint").textContent = "";
-  if (!ch) return;
+  const hint = $("#model-hint");
+  hint.textContent = "";
+
+  if (!ch) {
+    combos["model-combo"].setOptions([]);
+    combos["key-combo"].setOptions([{ value: "", label: "请先选择渠道" }]);
+    combos["key-combo"].setValue("", { silent: true });
+    $("#key-manual").classList.add("hidden");
+    $("#key-manual").value = "";
+    $("#model-hint").textContent = "";
+    return;
+  }
+
   const seen = new Set();
   const entries = ch.allModelEntries ?? [];
+  const modelOptions = [];
   for (const entry of entries) {
     if (!entry.actualModel || seen.has(entry.actualModel)) continue;
     seen.add(entry.actualModel);
     state.entries.set(entry.actualModel, entry);
-    const option = document.createElement("option");
-    option.value = entry.actualModel;
-    if (entry.requestModel && entry.requestModel !== entry.actualModel) {
-      option.label = `${entry.requestModel} → ${entry.actualModel}`;
-    }
-    list.append(option);
+    const mapped = entry.requestModel && entry.requestModel !== entry.actualModel;
+    modelOptions.push({
+      value: entry.actualModel,
+      label: entry.actualModel,
+      sub: mapped ? `${entry.requestModel} → 映射` : entry.source,
+    });
+  }
+  const previousModel = combos["model-combo"].getValue();
+  combos["model-combo"].setOptions(modelOptions);
+  if (previousModel && !modelOptions.some((option) => option.value === previousModel)) {
+    combos["model-combo"].setValue("", { silent: true });
   }
   if (entries.length === 1) {
-    input.value = entries[0].actualModel;
+    combos["model-combo"].setValue(entries[0].actualModel, { silent: true });
     updateModelHint();
+  }
+
+  const keys = channelKeys(ch);
+  const keyOptions = keys.map((key, index) => ({
+    value: key,
+    label: `#${index + 1}  ${maskKey(key)}`,
+    sub: index === 0 ? "默认" : "",
+  }));
+  keyOptions.push({ value: "__manual__", label: "手动输入密钥…" });
+  combos["key-combo"].setOptions(keyOptions);
+  $("#key-manual").classList.add("hidden");
+  $("#key-manual").value = "";
+  if (keys.length) combos["key-combo"].setValue(keys[0], { silent: true });
+  else combos["key-combo"].setValue("__manual__", { silent: true });
+}
+
+function onKeySelect(option) {
+  const manual = $("#key-manual");
+  if (option.value === "__manual__") {
+    manual.classList.remove("hidden");
+    manual.focus();
+  } else {
+    manual.classList.add("hidden");
+    manual.value = "";
   }
 }
 
-function updateModelHint() {
-  const ch = currentChannel();
-  const value = $("#model-input").value.trim();
+function updateModelHint(channel = currentChannel()) {
+  const value = combos["model-combo"].getValue().trim();
   const hint = $("#model-hint");
   const tokenizerCheckbox = $("#chk-tokenizer");
   // 无公开参考词表的家族（如 Claude/Gemini）不运行分词器指纹，直接禁用勾选。
@@ -283,7 +583,7 @@ function updateModelHint() {
     tokenizerCheckbox.disabled = !plan.tokenizer;
     tokenizerCheckbox.title = plan.tokenizer ? "" : "该模型类型暂无公开参考词表，不支持分词器指纹";
   }
-  if (!ch || !value) {
+  if (!channel || !value) {
     hint.textContent = "";
     return;
   }
@@ -321,11 +621,12 @@ function resolveChatEndpoint(ch) {
 }
 
 function resolveCredentials(ch) {
-  const creds = ch.credentials ?? {};
-  const keys = [...(creds.apiKeys ?? [])];
-  if (creds.apiKey) keys.unshift(creds.apiKey);
-  const manual = $("#key-input").value.trim();
+  const manual = $("#key-manual").value.trim();
   if (manual) return { key: manual, origin: "手动输入" };
+  const picked = combos["key-combo"].getValue();
+  if (picked === "__manual__") return { key: "", origin: "无" };
+  if (picked) return { key: picked, origin: "渠道密钥" };
+  const keys = channelKeys(ch);
   if (keys.length) return { key: keys[0], origin: "渠道密钥" };
   return { key: "", origin: "无" };
 }
@@ -355,15 +656,11 @@ async function bridgeFetch(url, { method = "GET", headers = {}, body } = {}) {
   }
 }
 
-function chatRequest(channel, key, model, payload, extraHeaders) {
+function chatRequest(channel, headers, model, payload) {
   const { url } = resolveChatEndpoint(channel);
   return bridgeFetch(url, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      ...extraHeaders,
-    },
+    headers,
     body: JSON.stringify({ model, ...payload }),
   });
 }
@@ -497,7 +794,7 @@ function scoreTokenizers(deltas) {
 // ---------------------------------------------------------------- local probes
 
 async function runLocal(run) {
-  const { channel, key, model, extraHeaders } = run;
+  const { channel, key, model, headers } = run;
   const evidence = [];
   const samples = {};
 
@@ -525,10 +822,9 @@ async function runLocal(run) {
   setStep("baseline", "run");
   const baseline = await chatRequest(
     channel,
-    key,
+    headers,
     model,
     { messages: [{ role: "user", content: BASELINE_TEXT }], max_tokens: 8, temperature: 0 },
-    extraHeaders,
   );
   if (!baseline.ok) {
     setStep("baseline", "fail", transportErrorNote(baseline));
@@ -570,14 +866,13 @@ async function runLocal(run) {
       for (const probe of DATASET.probes) {
         const resp = await chatRequest(
           channel,
-          key,
+          headers,
           model,
           {
             messages: [{ role: "user", content: BASELINE_TEXT + "\n" + probe.text }],
             max_tokens: 8,
             temperature: 0,
           },
-          extraHeaders,
         );
         if (!resp.ok || resp.status < 200 || resp.status >= 300) {
           failed = resp.ok ? `探针 ${probe.key} HTTP ${resp.status}` : transportErrorNote(resp);
@@ -826,14 +1121,14 @@ async function runLocal(run) {
 }
 
 async function runStructureProbes(run, evidence, samples) {
-  const { channel, key, model, extraHeaders } = run;
+  const { channel, key, model, headers } = run;
   const plan = run.plan ?? { tools: true, json: true, logprobs: true };
 
   if (plan.tools) {
     setStep("tools", "run");
     const toolResp = await chatRequest(
       channel,
-      key,
+      headers,
       model,
       {
         messages: [{ role: "user", content: "What time is it right now? Call the get_time tool to answer." }],
@@ -851,7 +1146,6 @@ async function runStructureProbes(run, evidence, samples) {
         max_tokens: 64,
         temperature: 0,
       },
-      extraHeaders,
     );
     if (!toolResp.ok) {
       setStep("tools", "skip", transportErrorNote(toolResp));
@@ -896,7 +1190,7 @@ async function runStructureProbes(run, evidence, samples) {
     setStep("json", "run");
     const jsonResp = await chatRequest(
       channel,
-      key,
+      headers,
       model,
       {
         messages: [{ role: "user", content: 'Reply with exactly one JSON object: {"ok": true}. No other text.' }],
@@ -904,7 +1198,6 @@ async function runStructureProbes(run, evidence, samples) {
         max_tokens: 32,
         temperature: 0,
       },
-      extraHeaders,
     );
     if (!jsonResp.ok) {
       setStep("json", "skip", transportErrorNote(jsonResp));
@@ -943,7 +1236,7 @@ async function runStructureProbes(run, evidence, samples) {
     setStep("logprobs", "run");
     const lp = await chatRequest(
       channel,
-      key,
+      headers,
       model,
       {
         messages: [{ role: "user", content: "Say OK" }],
@@ -952,7 +1245,6 @@ async function runStructureProbes(run, evidence, samples) {
         logprobs: true,
         top_logprobs: 2,
       },
-      extraHeaders,
     );
     if (!lp.ok) {
       setStep("logprobs", "skip", transportErrorNote(lp));
@@ -979,7 +1271,7 @@ async function runStructureProbes(run, evidence, samples) {
   const modelsURL = joinURL(base, "/models");
   const models = await bridgeFetch(modelsURL, {
     method: "GET",
-    headers: { Authorization: `Bearer ${key}`, ...extraHeaders },
+    headers: requestHeaders(channel, key, { json: false }),
   });
   if (!models.ok) {
     setStep("models", "skip", transportErrorNote(models));
@@ -1016,7 +1308,6 @@ async function runStructureProbes(run, evidence, samples) {
     key,
     `${run.model}-probe-invalid-zzz`,
     { messages: [{ role: "user", content: "ping" }], max_tokens: 4 },
-    extraHeaders,
   );
   if (!err.ok) {
     setStep("error", "skip", transportErrorNote(err));
@@ -1045,10 +1336,9 @@ async function runStructureProbes(run, evidence, samples) {
   const streamPrompt = "Reply with exactly: OK";
   const stream = await chatRequest(
     channel,
-    key,
+    headers,
     model,
     { messages: [{ role: "user", content: streamPrompt }], max_tokens: 4, temperature: 0, stream: true },
-    extraHeaders,
   );
   if (!stream.ok) {
     setStep("stream", "skip", transportErrorNote(stream));
@@ -1068,10 +1358,9 @@ async function runStructureProbes(run, evidence, samples) {
     // 一致性：同一提示的非流式回答与流式拼接文本对比。
     const plain = await chatRequest(
       channel,
-      key,
+      headers,
       model,
       { messages: [{ role: "user", content: streamPrompt }], max_tokens: 4, temperature: 0, stream: false },
-      extraHeaders,
     );
     if (!plain.ok || plain.status < 200 || plain.status >= 300) {
       setStep("stream", "done", `${text.includes("[DONE]") ? "标准 SSE" : "非标准 SSE"}；非流式对照失败`);
@@ -1675,7 +1964,7 @@ function verdictPill(code) {
 async function run() {
   if (state.running) return;
   const channel = currentChannel();
-  const typedModel = $("#model-input").value.trim();
+  const typedModel = combos["model-combo"].getValue().trim();
   if (!channel || !typedModel) {
     $("#run-status").textContent = "请先选择渠道并填写模型。";
     return;
@@ -1700,6 +1989,7 @@ async function run() {
   buildSteps(plan);
 
   const creds = resolveCredentials(channel);
+  const headers = requestHeaders(channel, creds.key);
   const runCtx = {
     channel,
     key: creds.key,
@@ -1708,10 +1998,7 @@ async function run() {
     claim,
     plan,
     enginesEnabled,
-    extraHeaders: {
-      ...parseHeaderLines(state.config.extraHeaders?.join?.("\n") ?? ""),
-      ...parseHeaderLines($("#headers-input").value),
-    },
+    headers,
     tokenizerProbe: $("#chk-tokenizer").checked,
     structureProbe: $("#chk-structure").checked,
   };
@@ -1902,10 +2189,6 @@ async function boot() {
 
   if (state.config.tokenizerProbe !== undefined) $("#chk-tokenizer").checked = !!state.config.tokenizerProbe;
   if (state.config.structureProbe !== undefined) $("#chk-structure").checked = !!state.config.structureProbe;
-  if (Array.isArray(state.config.extraHeaders) && state.config.extraHeaders.length) {
-    $("#headers-input").value = state.config.extraHeaders.join("\n");
-  }
-
   const dubiasURL = (state.config.dubiasURL || DEFAULT_DUBIAS_URL).replace(/\/+$/, "");
   const veridropURL = (state.config.veridropURL || DEFAULT_VERIDROP_URL).replace(/\/+$/, "");
   const endpoints = $("#engine-endpoints");
@@ -1913,29 +2196,43 @@ async function boot() {
     endpoints.textContent = ` Dubias：${dubiasURL} · Veridrop：${veridropURL} · 地址可在「插件 → 已安装 → 渠道指纹检测 → 配置」里修改`;
   }
 
+  combos["channel-combo"] = createCombobox({
+    root: $("#channel-combo"),
+    filterable: true,
+    onChange: () => onChannelChange(),
+  });
+  combos["model-combo"] = createCombobox({
+    root: $("#model-combo"),
+    filterable: true,
+    allowCustom: true,
+    onChange: () => updateModelHint(),
+  });
+  combos["key-combo"] = createCombobox({
+    root: $("#key-combo"),
+    filterable: false,
+    onChange: (option) => onKeySelect(option),
+  });
+  combos["channel-combo"].setDisabled(true);
+  combos["model-combo"].setOptions([]);
+  combos["key-combo"].setOptions([{ value: "", label: "请先选择渠道" }]);
+
   $("#run-button").addEventListener("click", () => run().catch((error) => {
     state.running = false;
     $("#run-button").disabled = false;
     $("#run-status").textContent = `探测失败：${error?.message ?? error}`;
   }));
   $("#copy-button").addEventListener("click", () => copyReport());
-  $("#model-input").addEventListener("input", updateModelHint);
 
   await loadChannels();
 
   // 深链接预选：渠道行的「指纹检测」入口通过 init context 传入 channel/model。
   const presetChannel = state.context?.channel;
   if (presetChannel) {
-    const select = $("#channel-select");
-    if ([...select.options].some((option) => option.value === presetChannel)) {
-      select.value = presetChannel;
-      select.dispatchEvent(new Event("change"));
-    }
+    combos["channel-combo"].setValue(presetChannel);
   }
   const presetModel = state.context?.model;
   if (presetModel) {
-    $("#model-input").value = presetModel;
-    updateModelHint();
+    combos["model-combo"].setValue(presetModel);
   }
 
   await loadHistory();

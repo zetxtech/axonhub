@@ -7,15 +7,15 @@
       "description": "一键探测渠道+模型的真伪：本地客观快检（分词器指纹、函数调用、结构化输出、流式/计费/协议字段等），并可调用服务器侧引擎做 Dubias 数字指纹（83 模型参考库）与 Veridrop 协议检测，输出带证据的判定报告。",
       "versions": [
         {
-          "version": "0.3.5",
-          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.3.5.axplugin",
-          "sha256": "0ca93abdcfae60b49f6dede6273e997ecd75c0f8d04850438e8ce20730e29990",
+          "version": "0.4.0",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.4.0.axplugin",
+          "sha256": "e5de59c15cd255421542f7ab77cb81117509863977b2c779e4ce8fec8f70cd52",
           "axonhubVersion": "^1.0.0"
         },
         {
-          "version": "0.3.2",
-          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.3.2.axplugin",
-          "sha256": "8a41fe8030f8cfa31f92fab92863100a9b35eeced41fbaf68a36e52564af4483",
+          "version": "0.3.5",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.3.5.axplugin",
+          "sha256": "0ca93abdcfae60b49f6dede6273e997ecd75c0f8d04850438e8ce20730e29990",
           "axonhubVersion": "^1.0.0"
         }
       ]

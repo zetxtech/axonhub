@@ -189,3 +189,6 @@ zjuaim/build/axonhub
 
 # ZJUAIM plugin market packages are distributed from this repository
 !zjuaim/plugins/*/dist/*.axplugin
+
+# CodeGraph local index
+.codegraph/

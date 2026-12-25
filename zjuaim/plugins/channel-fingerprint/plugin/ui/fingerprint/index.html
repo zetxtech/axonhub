@@ -26,24 +26,31 @@
         <div class="form-grid">
           <label class="field">
             渠道
-            <select id="channel-select">
-              <option value="">加载中…</option>
-            </select>
+            <div class="combo" id="channel-combo">
+              <input id="channel-input" class="combo-input" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="channel-options" autocomplete="off" placeholder="搜索并选择渠道">
+              <button type="button" class="combo-toggle" aria-label="展开渠道列表" tabindex="-1">▾</button>
+              <ul class="combo-list" id="channel-options" role="listbox" hidden></ul>
+            </div>
+            <span class="hint" id="channel-hint">探测请求会自动应用该渠道「覆盖设置」里的请求头覆盖。</span>
           </label>
           <label class="field">
             探测模型
-            <input id="model-input" type="text" list="model-list" placeholder="从渠道模型中选择，或直接填写模型 ID" autocomplete="off">
-            <datalist id="model-list"></datalist>
+            <div class="combo" id="model-combo">
+              <input id="model-input" class="combo-input" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="model-options" autocomplete="off" placeholder="搜索渠道模型，或直接输入模型 ID">
+              <button type="button" class="combo-toggle" aria-label="展开模型列表" tabindex="-1">▾</button>
+              <ul class="combo-list" id="model-options" role="listbox" hidden></ul>
+            </div>
             <span class="hint" id="model-hint"></span>
           </label>
           <label class="field full">
-            密钥（可留空）
-            <input id="key-input" type="password" placeholder="留空则使用该渠道已保存的第一把密钥" autocomplete="off">
-            <span class="hint">仅在本次探测中临时使用；服务器引擎（Dubias / Veridrop）会用它向上游发送探针，不会写入任何记录。</span>
-          </label>
-          <label class="field full">
-            附加请求头（可留空）
-            <textarea id="headers-input" rows="2" placeholder="每行一个，例如：User-Agent: OpenCode/1.0"></textarea>
+            密钥
+            <div class="combo" id="key-combo">
+              <input id="key-input" class="combo-input" type="text" role="combobox" aria-expanded="false" aria-controls="key-options" autocomplete="off" readonly placeholder="选择渠道密钥（默认第一把）">
+              <button type="button" class="combo-toggle" aria-label="展开密钥列表" tabindex="-1">▾</button>
+              <ul class="combo-list" id="key-options" role="listbox" hidden></ul>
+            </div>
+            <input id="key-manual" type="password" class="hidden" placeholder="手动输入密钥" autocomplete="off">
+            <span class="hint">默认使用该渠道的第一把密钥，可切换；仅本次探测临时使用，服务器引擎（Dubias / Veridrop）会用它向上游发送探针，不会写入任何记录。</span>
           </label>
         </div>
 
