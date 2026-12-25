@@ -551,8 +551,8 @@ function onChannelChange() {
   const keys = channelKeys(ch);
   const keyOptions = keys.map((key, index) => ({
     value: key,
-    label: `#${index + 1}  ${maskKey(key)}`,
-    sub: index === 0 ? "默认" : "",
+    label: `密钥 ${index + 1}`,
+    sub: `${maskKey(key)}${index === 0 ? " · 默认" : ""}`,
   }));
   keyOptions.push({ value: "__manual__", label: "手动输入密钥…" });
   combos["key-combo"].setOptions(keyOptions);
