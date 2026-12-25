@@ -7,9 +7,9 @@
       "description": "一键探测渠道+模型的真伪：本地客观快检（分词器指纹、函数调用、结构化输出、流式/计费/协议字段等），并可调用服务器侧引擎做 Dubias 数字指纹（83 模型参考库）与 Veridrop 协议检测，输出带证据的判定报告。",
       "versions": [
         {
-          "version": "0.4.1",
-          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.4.1.axplugin",
-          "sha256": "47887ae9168976ecd1727952740d9723b09696bb8e3b71488ad5ee052d606901",
+          "version": "0.4.2",
+          "url": "https://raw.githubusercontent.com/zetxtech/axonhub/stable/zjuaim/plugins/channel-fingerprint/dist/zjuaim.channel-fingerprint-0.4.2.axplugin",
+          "sha256": "f7682946d273150465e5bb0ac6468c3163af7d30c1a0b6155d0d9e4bec58fa3a",
           "axonhubVersion": "^1.0.0"
         },
         {
