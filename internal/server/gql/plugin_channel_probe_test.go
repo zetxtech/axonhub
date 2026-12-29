@@ -1,0 +1,193 @@
+// Responsibility: Verify native channel requests and plugin authorization boundaries.
+// Related files:
+//   internal/server/gql/plugin_channel_probe.go
+//   internal/server/orchestrator/channel_plugin_probe.go
+//   internal/server/gql/plugin_fetch_test.go
+
+package gql
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/looplj/axonhub/internal/ent/channel"
+	"github.com/looplj/axonhub/internal/objects"
+	"github.com/stretchr/testify/require"
+)
+
+func channelProbePackage(t *testing.T, network string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	files := map[string]string{
+		"manifest.json": fmt.Sprintf(`{"schemaVersion":1,"id":"acme.probe","name":"Probe","version":"1.0.0","description":"channel probe","axonhubVersion":"^1.0.0","pluginApiVersion":1,"permissions":["read_channels","write_channels"],"network":[{"regex":%q}],"ui":{"pages":[{"key":"main","entry":"ui/page.html","title":"Probe"}]}}`, network),
+		"ui/page.html":  "<html>probe</html>",
+	}
+	for name, content := range files {
+		entry, err := zw.Create(name)
+		require.NoError(t, err)
+		_, err = io.WriteString(entry, content)
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+func TestPluginNativeChannelProbe(t *testing.T) {
+	fx := newPluginEndpointFixture(t, "plugin_native_channel_probe")
+	type hit struct{ path, body, auth, xkey, query, override, googleKey string }
+	hits := make(chan hit, 16)
+	var denied atomic.Bool
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		hits <- hit{r.URL.Path, string(b), r.Header.Get("Authorization"), r.Header.Get("x-api-key"), r.URL.RawQuery, r.Header.Get("X-Probe-Override"), r.Header.Get("X-Goog-Api-Key")}
+		w.Header().Set("Content-Type", "application/json")
+		if denied.Load() {
+			w.WriteHeader(403)
+			_, _ = io.WriteString(w, `{"error":"denied"}`)
+			return
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/responses"):
+			_, _ = io.WriteString(w, `{"id":"resp_test","object":"response","created_at":1,"status":"completed","model":"model-test","output":[{"type":"message","id":"msg_test","role":"assistant","status":"completed","content":[{"type":"output_text","text":"OK","annotations":[]}]}],"usage":{"input_tokens":3,"output_tokens":1,"total_tokens":4}}`)
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			_, _ = io.WriteString(w, `{"id":"msg_test","type":"message","role":"assistant","model":"model-test","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":1}}`)
+		case strings.HasSuffix(r.URL.Path, ":generateContent"):
+			_, _ = io.WriteString(w, `{"candidates":[{"content":{"role":"model","parts":[{"text":"OK"}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":1,"totalTokenCount":4},"modelVersion":"model-test","responseId":"gemini_test"}`)
+		default:
+			_, _ = io.WriteString(w, `{"id":"chatcmpl_test","object":"chat.completion","created":1,"model":"model-test","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`)
+		}
+	}))
+	defer upstream.Close()
+	fx.manager.SetOutboundTransport(upstream.Client().Transport)
+	netRule := "^https://.+$"
+	installed, err := fx.manager.Install(fx.setupCtx, channelProbePackage(t, netRule), nil, nil)
+	require.NoError(t, err)
+	grants := []string{"read_channels", "write_channels"}
+	require.NoError(t, fx.manager.Enable(fx.setupCtx, installed.Plugin.ID, grants, []string{netRule}))
+	create := func(typ channel.Type) int {
+		return fx.db.Channel.Create().SetName("probe-" + typ.String()).SetType(typ).
+			SetBaseURL(upstream.URL + "/v1").SetCredentials(objects.ChannelCredentials{APIKey: "synthetic-key", GCP: &objects.GCPCredential{}}).
+			SetSupportedModels([]string{"model-test"}).SetDefaultTestModel("model-test").SaveX(fx.setupCtx).ID
+	}
+	body := func(id int) map[string]any {
+		return map[string]any{"channelProbe": map[string]any{
+			"channelID": fmt.Sprintf("gid://axonhub/Channel/%d", id), "key": "synthetic-key",
+			"body": `{"model":"model-test","messages":[{"role":"user","content":"Say OK"}],"max_tokens":8}`,
+		}}
+	}
+	chat := create(channel.TypeOpenai)
+	responses := create(channel.TypeOpenaiResponses)
+	anthropic := create(channel.TypeAnthropic)
+	gemini := create(channel.TypeGemini)
+	claudeCode := create(channel.TypeClaudecode)
+	openRouter := create(channel.TypeOpenrouter)
+	siliconFlow := create(channel.TypeSiliconflow)
+	volcano := create(channel.TypeVolcengine)
+	zhipu := create(channel.TypeZhipu)
+	jina := create(channel.TypeJina)
+	// A reader cannot turn a granted channel plugin into an evaluator.
+	code, _, raw := fx.postFetch(fx.readerToken, "acme.probe", body(chat), "")
+	require.Equal(t, http.StatusForbidden, code, raw)
+	require.Empty(t, hits)
+	bad := body(chat)
+	bad["url"] = upstream.URL
+	code, _, raw = fx.postFetch(fx.writerToken, "acme.probe", bad, "")
+	require.Equal(t, http.StatusBadRequest, code, raw)
+	require.Empty(t, hits)
+	for _, tt := range []struct {
+		id     int
+		path   string
+		format string
+	}{
+		{chat, "/chat/completions", "openai/chat_completions"},
+		{responses, "/responses", "openai/responses"},
+		{anthropic, "/messages", "anthropic/messages"},
+		{gemini, ":generateContent", "gemini/contents"},
+	} {
+		code, payload, raw := fx.postFetch(fx.writerToken, "acme.probe", body(tt.id), "")
+		require.Equal(t, http.StatusOK, code, raw)
+		require.Equal(t, tt.format, payload["apiFormat"], raw)
+		require.Equal(t, float64(200), payload["status"], raw)
+		native := <-hits
+		require.True(t, strings.HasSuffix(native.path, tt.path), native.path)
+		switch tt.id {
+		case anthropic:
+			require.Contains(t, native.auth+native.xkey, "synthetic-key")
+		case gemini:
+			require.Contains(t, native.googleKey+native.query+native.auth, "synthetic-key")
+		default:
+			require.Equal(t, "Bearer synthetic-key", native.auth)
+		}
+		require.NotContains(t, raw, "synthetic-key")
+		var parsed map[string]any
+		require.NoError(t, json.Unmarshal([]byte(payload["normalizedBody"].(string)), &parsed))
+		require.Contains(t, parsed, "choices")
+		if tt.id == responses {
+			require.Contains(t, native.body, `"input"`)
+			require.Contains(t, native.body, `"max_output_tokens":16`)
+			require.Contains(t, payload["body"], `"object":"response"`)
+		}
+		require.Empty(t, hits)
+	}
+	// Endpoint overrides, model mappings, and body/header override middleware are
+	// read from the chosen channel by the same core helpers.
+	custom := fx.db.Channel.Create().SetName("custom-native-probe").SetType(channel.TypeOpenai).
+		SetBaseURL(upstream.URL + "/v1").SetCredentials(objects.ChannelCredentials{APIKey: "synthetic-key", GCP: &objects.GCPCredential{}}).
+		SetSupportedModels([]string{"actual-test"}).SetDefaultTestModel("model-test").
+		SetEndpoints([]objects.ChannelEndpoint{{APIFormat: "openai/chat_completions", Path: "/intentional-chat", BaseURL: upstream.URL + "/v1"}}).
+		SetSettings(&objects.ChannelSettings{
+			ModelMappings:            []objects.ModelMapping{{From: "model-test", To: "actual-test"}},
+			BodyOverrideOperations:   []objects.OverrideOperation{{Op: objects.OverrideOpSet, Path: "temperature", Value: "0.25"}},
+			HeaderOverrideOperations: []objects.OverrideOperation{{Op: objects.OverrideOpSet, Path: "X-Probe-Override", Value: "present"}},
+		}).SaveX(fx.setupCtx).ID
+	code, payload, raw := fx.postFetch(fx.writerToken, "acme.probe", body(custom), "")
+	require.Equal(t, http.StatusOK, code, raw)
+	require.Equal(t, float64(200), payload["status"], raw)
+	native := <-hits
+	require.True(t, strings.HasSuffix(native.path, "/intentional-chat"), native.path)
+	require.Contains(t, native.body, `"model":"actual-test"`)
+	require.Contains(t, native.body, `"temperature":0.25`)
+	require.Equal(t, "present", native.override)
+	require.Empty(t, hits)
+
+	code, _, raw = fx.postFetch(fx.writerToken, "acme.probe", body(jina), "")
+	require.Equal(t, http.StatusBadRequest, code, raw)
+	require.Empty(t, hits, "non-text service must not receive a text probe")
+	denied.Store(true)
+	for _, tt := range []struct {
+		id           int
+		path, format string
+	}{
+		{chat, "/chat/completions", "openai/chat_completions"},
+		{responses, "/responses", "openai/responses"},
+		{anthropic, "/messages", "anthropic/messages"},
+		{gemini, ":generateContent", "gemini/contents"},
+		{claudeCode, "/messages", "anthropic/messages"},
+		{openRouter, "/chat/completions", "openai/chat_completions"},
+		{siliconFlow, "/chat/completions", "openai/chat_completions"},
+		{volcano, "/chat/completions", "openai/chat_completions"},
+		{zhipu, "/chat/completions", "openai/chat_completions"},
+	} {
+		code, payload, raw := fx.postFetch(fx.writerToken, "acme.probe", body(tt.id), "")
+		require.Equal(t, http.StatusOK, code, raw)
+		require.Equal(t, float64(403), payload["status"], raw)
+		require.Equal(t, tt.format, payload["apiFormat"], raw)
+		require.NotContains(t, payload, "normalizedBody")
+		require.True(t, strings.HasSuffix((<-hits).path, tt.path), raw)
+		require.Empty(t, hits, "no alternate endpoint or retry")
+	}
+	require.NoError(t, fx.manager.Enable(fx.setupCtx, installed.Plugin.ID, grants, []string{}))
+	require.NoError(t, fx.manager.Refresh(fx.setupCtx))
+	code, _, raw = fx.postFetch(fx.writerToken, "acme.probe", body(chat), "")
+	require.Equal(t, http.StatusForbidden, code, raw)
+	require.Empty(t, hits)
+}

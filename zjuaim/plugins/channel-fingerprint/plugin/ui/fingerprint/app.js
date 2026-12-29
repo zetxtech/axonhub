@@ -386,80 +386,6 @@ function createCombobox({ root, filterable = true, allowCustom = false, onChange
 
 const combos = {};
 
-// ---------------------------------------------------------------- headers
-
-const CLEAR_HEADER_DIRECTIVE = "__AXONHUB_CLEAR__";
-
-function headerBag(initial = {}) {
-  const entries = new Map();
-  const bag = {
-    set(name, value) {
-      entries.set(String(name).toLowerCase(), { name: String(name), values: [String(value ?? "")] });
-      return bag;
-    },
-    add(name, value) {
-      const key = String(name).toLowerCase();
-      const cur = entries.get(key);
-      if (cur) cur.values.push(String(value ?? ""));
-      else entries.set(key, { name: String(name), values: [String(value ?? "")] });
-      return bag;
-    },
-    del(name) {
-      entries.delete(String(name).toLowerCase());
-      return bag;
-    },
-    values(name) {
-      return entries.get(String(name).toLowerCase())?.values ?? [];
-    },
-    toObject() {
-      const out = {};
-      for (const { name, values } of entries.values()) {
-        out[name] = values.length > 1 ? values.join(", ") : values[0];
-      }
-      return out;
-    },
-  };
-  for (const [name, value] of Object.entries(initial)) bag.set(name, value);
-  return bag;
-}
-
-// 与宿主 ApplyModelFetchHeaderOverrides 同语义：带 condition 的操作跳过，
-// 含 {{...}} 模板变量的 set 跳过（探测没有请求上下文可渲染），__AXONHUB_CLEAR__ 表示删除。
-function applyHeaderOverrideOps(bag, ops) {
-  for (const op of ops ?? []) {
-    if (op.condition) continue;
-    switch (op.op) {
-      case "set":
-        if (String(op.value ?? "").includes("{{")) continue;
-        if (op.value === CLEAR_HEADER_DIRECTIVE) bag.del(op.path);
-        else bag.set(op.path, op.value);
-        break;
-      case "delete":
-        bag.del(op.path);
-        break;
-      case "rename": {
-        const values = bag.values(op.from);
-        if (!values.length) continue;
-        bag.del(op.from);
-        for (const value of values) bag.add(op.to, value);
-        break;
-      }
-      case "copy":
-        for (const value of bag.values(op.from)) bag.add(op.to, value);
-        break;
-    }
-  }
-}
-
-// 探测请求头 = 鉴权/类型 + 渠道「覆盖设置」里的请求头覆盖（自动应用，不需要手工填写）。
-function requestHeaders(channel, key, { json = true } = {}) {
-  const bag = headerBag();
-  if (key) bag.set("Authorization", `Bearer ${key}`);
-  if (json) bag.set("Content-Type", "application/json");
-  applyHeaderOverrideOps(bag, channel?.settings?.headerOverrideOperations ?? []);
-  return bag.toObject();
-}
-
 function maskKey(key) {
   const text = String(key ?? "");
   if (text.length <= 10) return `${text.slice(0, 2)}…${text.slice(-2)}`;
@@ -477,7 +403,6 @@ async function loadChannels() {
         allModelEntries { requestModel actualModel source }
         settings {
           modelMappings { from to }
-          headerOverrideOperations { op path from to value condition }
         }
         credentials { apiKey apiKeys isOAuth }
         defaultEndpoints { apiFormat path baseURL }
@@ -612,12 +537,10 @@ function resolveActualModel(value) {
 
 // ---------------------------------------------------------------- transport
 
-function resolveChatEndpoint(ch) {
-  const eps = (ch.endpoints?.length ? ch.endpoints : ch.defaultEndpoints) ?? [];
-  const ep = eps.find((e) => e.apiFormat === "openai/chat_completions");
-  const base = ep?.baseURL || ch.baseURL || "";
-  const path = ep?.path || "/chat/completions";
-  return { url: joinURL(base, path), base };
+function resolveExternalChatBase(channel) {
+  const endpoints = [...(channel.endpoints ?? []), ...(channel.defaultEndpoints ?? [])];
+  const endpoint = endpoints.find((entry) => entry.apiFormat === "openai/chat_completions");
+  return endpoint ? endpoint.baseURL || channel.baseURL || "" : "";
 }
 
 function resolveCredentials(ch) {
@@ -656,13 +579,31 @@ async function bridgeFetch(url, { method = "GET", headers = {}, body } = {}) {
   }
 }
 
-function chatRequest(channel, headers, model, payload) {
-  const { url } = resolveChatEndpoint(channel);
-  return bridgeFetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ model, ...payload }),
-  });
+async function chatRequest(run, model, payload) {
+  const { channel, key } = run;
+  if (run.accessDenied) return { ok: false, code: "ACCESS_DENIED", message: "本次检测已停止" };
+  if (typeof axonhub.fetchChannel !== "function") {
+    return { ok: false, code: "INVALID_STATE", message: "请升级 AxonHub 后再使用渠道检测。" };
+  }
+  const started = performance.now();
+  try {
+    const requestModel = model === run.model ? (run.requestModel || model) : model;
+    const result = await axonhub.fetchChannel(channel.id, key, JSON.stringify({ model: requestModel, ...payload }));
+    if (result.status === 401 || result.status === 403) run.accessDenied = true;
+    return {
+      ok: true,
+      status: result.status,
+      headers: result.headers ?? {},
+      body: result.normalizedBody ?? "",
+      rawBody: result.body ?? "",
+      normalized: typeof result.normalizedBody === "string",
+      apiFormat: result.apiFormat,
+      latency: performance.now() - started,
+    };
+  } catch (error) {
+    if (error?.code === "FORBIDDEN") run.accessDenied = true;
+    return { ok: false, code: error?.code ?? "UNKNOWN", message: error?.message ?? String(error), latency: performance.now() - started };
+  }
 }
 
 function parseJSON(text) {
@@ -674,26 +615,19 @@ function parseJSON(text) {
 }
 
 function usageOf(body) {
-  const data = parseJSON(body);
-  return data?.usage ?? null;
+  return parseJSON(body)?.usage ?? null;
+}
+
+function toolCallsOf(data) {
+  return data?.choices?.[0]?.message?.tool_calls;
 }
 
 function contentOf(body) {
-  const data = parseJSON(body);
-  const message = data?.choices?.[0]?.message;
+  const message = parseJSON(body)?.choices?.[0]?.message;
   if (!message) return "";
-  if (typeof message.content === "string" && message.content.trim()) return message.content;
-  if (Array.isArray(message.content)) {
-    const text = message.content.map((part) => part?.text ?? "").join("");
-    if (text.trim()) return text;
-  }
-  if (typeof message.reasoning_content === "string" && message.reasoning_content.trim()) {
-    return message.reasoning_content;
-  }
-  if (typeof message.reasoning === "string" && message.reasoning.trim()) {
-    return message.reasoning;
-  }
-  return typeof message.content === "string" ? message.content : "";
+  if (typeof message.content === "string") return message.content;
+  if (Array.isArray(message.content)) return message.content.map((part) => part?.text ?? "").join("");
+  return "";
 }
 
 // 从 SSE 响应体拼接增量文本（choices[0].delta.content），用于流式一致性比对。
@@ -707,7 +641,8 @@ function collectStreamText(body) {
     try {
       const data = JSON.parse(payload);
       const delta = data?.choices?.[0]?.delta;
-      if (typeof delta?.content === "string") text += delta.content;
+      if (data?.type === "response.output_text.delta" && typeof data.delta === "string") text += data.delta;
+      else if (typeof delta?.content === "string") text += delta.content;
     } catch {
       // 跳过无法解析的分片
     }
@@ -724,7 +659,9 @@ function transportErrorNote(result) {
     case "INVALID_STATE":
       return "上游返回重定向，宿主代理不跟随";
     case "FORBIDDEN":
-      return "宿主按网络授权规则拒绝了该地址";
+      return "宿主拒绝了本次渠道访问";
+    case "ACCESS_DENIED":
+      return "上游拒绝访问，本次检测已停止";
     default:
       return `请求失败（${result.code}：${result.message}）`;
   }
@@ -794,7 +731,7 @@ function scoreTokenizers(deltas) {
 // ---------------------------------------------------------------- local probes
 
 async function runLocal(run) {
-  const { channel, key, model, headers } = run;
+  const { channel, key, model } = run;
   const evidence = [];
   const samples = {};
 
@@ -805,45 +742,39 @@ async function runLocal(run) {
     );
     return { evidence, samples, tokenizer: null, aborted: true };
   }
-  if (/^http:\/\//i.test(channel.baseURL ?? "")) {
-    setStep("baseline", "skip", "http 内网地址");
-    evidence.push(
-      makeEvidence(
-        "transport",
-        "传输方式",
-        "na",
-        0,
-        "该渠道地址是 http 内网地址，插件代理只允许 https，无法探测。请在受信网络内人工验证。",
-      ),
-    );
-    return { evidence, samples, tokenizer: null, aborted: true };
-  }
-
   setStep("baseline", "run");
   const baseline = await chatRequest(
-    channel,
-    headers,
+    run,
     model,
     { messages: [{ role: "user", content: BASELINE_TEXT }], max_tokens: 8, temperature: 0 },
   );
   if (!baseline.ok) {
     setStep("baseline", "fail", transportErrorNote(baseline));
     evidence.push(makeEvidence("transport", "连通性", "na", 0, transportErrorNote(baseline)));
-    return { evidence, samples, tokenizer: null, aborted: true };
+    return { evidence, samples, tokenizer: null, aborted: true, accessDenied: baseline.code === "FORBIDDEN" };
   }
-  samples.response = truncate(baseline.body, 1200);
+  samples.response = truncate(baseline.rawBody, 1200);
   if (baseline.status < 200 || baseline.status >= 300) {
-    const detail = truncate(baseline.body, 600);
-    setStep("baseline", "fail", `HTTP ${baseline.status}`);
+    const detail = truncate(String(baseline.rawBody).split(key).join("[redacted]"), 600);
+    const denied = baseline.status === 401 || baseline.status === 403;
+    const note = denied ? `HTTP ${baseline.status} · 上游拒绝访问` : `HTTP ${baseline.status}`;
+    setStep("baseline", "fail", note);
     evidence.push(
-      makeEvidence("transport", "连通性", "fail", -1, `上游返回 HTTP ${baseline.status}，探测无法继续。`, detail),
+      makeEvidence("transport", "连通性", "na", 0, `上游返回 ${note}，未获得模型响应。`, detail),
     );
+    if (denied) samples.response = detail;
+    return { evidence, samples, tokenizer: null, aborted: true, accessDenied: denied };
+  }
+  if (!baseline.normalized) {
+    setStep("baseline", "fail", "已响应，但无法解析该协议");
+    evidence.push(makeEvidence("transport", "连通性", "na", 0, `上游返回 HTTP ${baseline.status}，AxonHub 未能解析该响应。`));
     return { evidence, samples, tokenizer: null, aborted: true };
   }
+  run.apiFormat = baseline.apiFormat;
   const baseUsage = usageOf(baseline.body);
-  const baseData = parseJSON(baseline.body);
+  const baseData = parseJSON(baseline.rawBody);
   const baseTokens = baseUsage?.prompt_tokens;
-  setStep("baseline", "done", `${Math.round(baseline.latency)} ms · HTTP 200`);
+  setStep("baseline", "done", `${Math.round(baseline.latency)} ms · HTTP 200 · ${baseline.apiFormat}`);
   evidence.push(
     makeEvidence(
       "connectivity",
@@ -865,8 +796,7 @@ async function runLocal(run) {
     } else {
       for (const probe of DATASET.probes) {
         const resp = await chatRequest(
-          channel,
-          headers,
+          run,
           model,
           {
             messages: [{ role: "user", content: BASELINE_TEXT + "\n" + probe.text }],
@@ -966,6 +896,7 @@ async function runLocal(run) {
   }
 
   if (run.structureProbe) {
+    if (run.apiFormat !== "openai/chat_completions") run.plan.logprobs = false;
     await runStructureProbes(run, evidence, samples);
   } else {
     setStep("tools", "skip", "已关闭");
@@ -977,8 +908,11 @@ async function runLocal(run) {
   }
 
   const baseKeys = baseData && typeof baseData === "object" ? Object.keys(baseData) : [];
-  const usageKeys = baseUsage && typeof baseUsage === "object" ? Object.keys(baseUsage) : [];
-  const messageKeys = baseData?.choices?.[0]?.message ? Object.keys(baseData.choices[0].message) : [];
+  const usageKeys = baseData?.usage && typeof baseData.usage === "object" ? Object.keys(baseData.usage) : [];
+  const nativeMessage = baseData?.choices?.[0]?.message
+    ?? baseData?.output?.find((item) => item.type === "message")
+    ?? baseData?.candidates?.[0]?.content;
+  const messageKeys = nativeMessage ? Object.keys(nativeMessage) : [];
   const structural = `response keys: ${baseKeys.join(", ")}\nusage keys: ${usageKeys.join(", ")}\nmessage keys: ${messageKeys.join(", ")}\nresponse id: ${baseData?.id ?? "无"}\nresponse model: ${baseData?.model ?? "无"}\nsystem_fingerprint: ${baseData?.system_fingerprint ?? "无"}`;
   samples.structure = structural;
 
@@ -1024,18 +958,24 @@ async function runLocal(run) {
 
   // 响应完整性：OpenAI 兼容响应的标准字段集合。
   const completenessIssues = [];
-  if (!baseData || typeof baseData !== "object") {
+  const format = baseline.apiFormat;
+  if (String(baseline.headers?.["content-type"] ?? "").includes("text/event-stream")) {
+    // The configured channel can require streaming even for a non-stream probe.
+  } else if (!baseData || typeof baseData !== "object") {
     completenessIssues.push("响应不是 JSON 对象");
-  } else {
-    if (!baseData.id) completenessIssues.push("缺少 id");
-    if (!baseData.object) completenessIssues.push("缺少 object 字段");
-    else if (baseData.object !== "chat.completion") completenessIssues.push(`object=「${baseData.object}」（标准为 chat.completion）`);
-    if (!Array.isArray(baseData.choices) || baseData.choices.length === 0) completenessIssues.push("缺少 choices");
+  } else if (format === "openai/chat_completions") {
+    if (!baseData.id || baseData.object !== "chat.completion" || !baseData.choices?.length) completenessIssues.push("缺少 Chat Completions 标准字段");
+  } else if (format === "openai/responses") {
+    if (!baseData.id || baseData.object !== "response" || !Array.isArray(baseData.output)) completenessIssues.push("缺少 Responses 标准字段");
+  } else if (format === "anthropic/messages") {
+    if (!baseData.id || baseData.type !== "message" || !Array.isArray(baseData.content)) completenessIssues.push("缺少 Messages 标准字段");
+  } else if (format === "gemini/contents") {
+    if (!Array.isArray(baseData.candidates)) completenessIssues.push("缺少 Gemini candidates");
   }
   if (completenessIssues.length) {
-    evidence.push(makeEvidence("completeness", "响应完整性", "warn", -0.5, `响应结构不完整：${completenessIssues.join("；")}。`));
+    evidence.push(makeEvidence("completeness", "响应完整性", "warn", -0.5, `原始响应：${completenessIssues.join("；")}。`));
   } else {
-    evidence.push(makeEvidence("completeness", "响应完整性", "info", 0, "响应包含 id、object（chat.completion）、choices 等标准字段。"));
+    evidence.push(makeEvidence("completeness", "响应完整性", "info", 0, `原始协议：${format}；响应可由 AxonHub 转换器解析。`));
   }
 
   // 响应 model 字段：与请求/声称不一致且指向其它家族时值得警惕。
@@ -1121,14 +1061,13 @@ async function runLocal(run) {
 }
 
 async function runStructureProbes(run, evidence, samples) {
-  const { channel, key, model, headers } = run;
+  const { channel, key, model } = run;
   const plan = run.plan ?? { tools: true, json: true, logprobs: true };
 
   if (plan.tools) {
     setStep("tools", "run");
     const toolResp = await chatRequest(
-      channel,
-      headers,
+      run,
       model,
       {
         messages: [{ role: "user", content: "What time is it right now? Call the get_time tool to answer." }],
@@ -1151,9 +1090,9 @@ async function runStructureProbes(run, evidence, samples) {
       setStep("tools", "skip", transportErrorNote(toolResp));
       evidence.push(makeEvidence("tools", "函数调用", "na", 0, `探针失败：${transportErrorNote(toolResp)}`));
     } else if (toolResp.status >= 200 && toolResp.status < 300) {
-      samples.tools = truncate(toolResp.body, 900);
+      samples.tools = truncate(toolResp.rawBody, 900);
       const toolData = parseJSON(toolResp.body);
-      const toolCalls = toolData?.choices?.[0]?.message?.tool_calls;
+      const toolCalls = toolCallsOf(toolData);
       if (Array.isArray(toolCalls) && toolCalls.length > 0) {
         const call = toolCalls[0];
         const fnName = call?.function?.name ?? "";
@@ -1165,8 +1104,9 @@ async function runStructureProbes(run, evidence, samples) {
           argsValid = false;
         }
         if (fnName === "get_time" && argsValid) {
-          setStep("tools", "done", "规范返回 tool_calls");
-          evidence.push(makeEvidence("tools", "函数调用", "pass", 1, "上游按 OpenAI 规范返回了 tool_calls（函数名与参数 JSON 均正确），函数调用能力完整。"));
+          const field = run.apiFormat === "openai/responses" ? "function_call" : "工具调用";
+          setStep("tools", "done", `规范返回 ${field}`);
+          evidence.push(makeEvidence("tools", "函数调用", "pass", 1, `上游按相应协议规范返回了 ${field}（函数名与参数 JSON 均正确）。`));
         } else {
           setStep("tools", "done", "tool_calls 结构异常");
           evidence.push(
@@ -1178,7 +1118,7 @@ async function runStructureProbes(run, evidence, samples) {
         evidence.push(makeEvidence("tools", "函数调用", "info", 0, "上游接受 tools 参数但模型未触发工具调用（模型自身行为差异，不能据此判定）。"));
       }
     } else {
-      samples.tools = truncate(toolResp.body, 900);
+      samples.tools = truncate(toolResp.rawBody, 900);
       setStep("tools", "done", `HTTP ${toolResp.status}`);
       evidence.push(makeEvidence("tools", "函数调用", "warn", -0.5, `上游拒绝了 tools 参数（HTTP ${toolResp.status}）——函数调用能力可能被剥离（部分模型本身不支持，证据力有限）。`));
     }
@@ -1189,8 +1129,7 @@ async function runStructureProbes(run, evidence, samples) {
   if (plan.json) {
     setStep("json", "run");
     const jsonResp = await chatRequest(
-      channel,
-      headers,
+      run,
       model,
       {
         messages: [{ role: "user", content: 'Reply with exactly one JSON object: {"ok": true}. No other text.' }],
@@ -1203,7 +1142,7 @@ async function runStructureProbes(run, evidence, samples) {
       setStep("json", "skip", transportErrorNote(jsonResp));
       evidence.push(makeEvidence("json", "结构化输出", "na", 0, `探针失败：${transportErrorNote(jsonResp)}`));
     } else if (jsonResp.status >= 200 && jsonResp.status < 300) {
-      samples.json = truncate(jsonResp.body, 800);
+      samples.json = truncate(jsonResp.rawBody, 800);
       const jsonText = contentOf(jsonResp.body)
         .trim()
         .replace(/^```(?:json)?\s*/i, "")
@@ -1222,7 +1161,7 @@ async function runStructureProbes(run, evidence, samples) {
         evidence.push(makeEvidence("json", "结构化输出", "warn", -1, "上游接受了 response_format=json_object，但返回内容不是合法 JSON——结构化输出能力存疑或被中转层改写。"));
       }
     } else {
-      samples.json = truncate(jsonResp.body, 800);
+      samples.json = truncate(jsonResp.rawBody, 800);
       setStep("json", "done", `HTTP ${jsonResp.status}`);
       evidence.push(makeEvidence("json", "结构化输出", "warn", -0.5, `上游拒绝了 response_format 参数（HTTP ${jsonResp.status}）——结构化输出可能不被支持（部分模型本身不支持，证据力有限）。`));
     }
@@ -1235,8 +1174,7 @@ async function runStructureProbes(run, evidence, samples) {
   } else {
     setStep("logprobs", "run");
     const lp = await chatRequest(
-      channel,
-      headers,
+      run,
       model,
       {
         messages: [{ role: "user", content: "Say OK" }],
@@ -1251,7 +1189,7 @@ async function runStructureProbes(run, evidence, samples) {
     } else if (lp.status >= 200 && lp.status < 300) {
       const data = parseJSON(lp.body);
       const hasLogprobs = data?.choices?.[0]?.logprobs !== undefined && data?.choices?.[0]?.logprobs !== null;
-      samples.logprobs = truncate(lp.body, 800);
+      samples.logprobs = truncate(lp.rawBody, 800);
       if (hasLogprobs) {
         setStep("logprobs", "done", "支持并返回 logprobs");
         evidence.push(makeEvidence("logprobs", "logprobs", run.claim === "openai" ? "pass" : "info", run.claim === "openai" ? 0.5 : 0, "上游支持 logprobs 并真实返回。"));
@@ -1260,61 +1198,27 @@ async function runStructureProbes(run, evidence, samples) {
         evidence.push(makeEvidence("logprobs", "logprobs", "warn", run.claim === "openai" ? -0.5 : 0, "上游接受了 logprobs 参数，但没有返回 logprobs 数据（可能被中转层剥离）。"));
       }
     } else {
-      samples.logprobs = truncate(lp.body, 800);
+      samples.logprobs = truncate(lp.rawBody, 800);
       setStep("logprobs", "done", `HTTP ${lp.status}`);
       evidence.push(makeEvidence("logprobs", "logprobs", "info", 0, `上游拒绝 logprobs 参数（HTTP ${lp.status}），文案见样本。`));
     }
   }
 
-  setStep("models", "run");
-  const { base } = resolveChatEndpoint(channel);
-  const modelsURL = joinURL(base, "/models");
-  const models = await bridgeFetch(modelsURL, {
-    method: "GET",
-    headers: requestHeaders(channel, key, { json: false }),
-  });
-  if (!models.ok) {
-    setStep("models", "skip", transportErrorNote(models));
-  } else if (models.status >= 200 && models.status < 300) {
-    const data = parseJSON(models.body);
-    const ids = (data?.data ?? []).map((m) => m?.id).filter(Boolean);
-    const lower = ids.map((id) => id.toLowerCase());
-    const idx = lower.indexOf(String(run.model).toLowerCase());
-    samples.models = truncate(
-      `共 ${ids.length} 个模型；声称的 ${run.model} ${idx >= 0 ? `在列表中（第 ${idx + 1} 项）` : "不在列表中"}\n${ids.slice(0, 80).join("\n")}`,
-      1500,
-    );
-    if (ids.length === 0) {
-      setStep("models", "done", "列表为空");
-      evidence.push(makeEvidence("models", "模型列表", "info", 0, "/models 返回空列表。"));
-    } else if (idx >= 0) {
-      setStep("models", "done", `列表包含声称模型`);
-      evidence.push(makeEvidence("models", "模型列表", "pass", 0.5, `/models 返回 ${ids.length} 个模型，包含声称的 ${run.model}。`));
-    } else {
-      setStep("models", "done", `列表不含声称模型`);
-      evidence.push(
-        makeEvidence("models", "模型列表", "warn", -1, `/models 返回 ${ids.length} 个模型，但不包含声称的 ${run.model}（部分中转不对外暴露该接口，证据力有限）。`),
-      );
-    }
-  } else {
-    samples.models = truncate(models.body, 800);
-    setStep("models", "done", `HTTP ${models.status}`);
-    evidence.push(makeEvidence("models", "模型列表", "info", 0, `/models 返回 HTTP ${models.status}，样本见下方。`));
-  }
+  setStep("models", "skip", "仅检测所选模型的原生请求");
+  evidence.push(makeEvidence("models", "模型列表", "na", 0, "模型目录检查不适用于每种原生协议，本次不另发目录请求。"));
 
   setStep("error", "run");
   const err = await chatRequest(
-    channel,
-    key,
+    run,
     `${run.model}-probe-invalid-zzz`,
     { messages: [{ role: "user", content: "ping" }], max_tokens: 4 },
   );
   if (!err.ok) {
     setStep("error", "skip", transportErrorNote(err));
   } else {
-    samples.error = truncate(`HTTP ${err.status}\n${err.body}`, 900);
+    samples.error = truncate(`HTTP ${err.status}\n${err.rawBody}`, 900);
     const relayHints = [];
-    const bodyLower = err.body.toLowerCase();
+    const bodyLower = err.rawBody.toLowerCase();
     for (const hint of ["new-api", "one-api", "oaifree", "maintenance_mode", "channel not found", "无可用渠道", "没有可用渠道", "上游渠道"]) {
       if (bodyLower.includes(hint.toLowerCase())) relayHints.push(hint);
     }
@@ -1335,8 +1239,7 @@ async function runStructureProbes(run, evidence, samples) {
   setStep("stream", "run");
   const streamPrompt = "Reply with exactly: OK";
   const stream = await chatRequest(
-    channel,
-    headers,
+    run,
     model,
     { messages: [{ role: "user", content: streamPrompt }], max_tokens: 4, temperature: 0, stream: true },
   );
@@ -1344,26 +1247,26 @@ async function runStructureProbes(run, evidence, samples) {
     setStep("stream", "skip", transportErrorNote(stream));
     evidence.push(makeEvidence("stream", "流式一致性", "na", 0, `探针失败：${transportErrorNote(stream)}`));
   } else if (stream.status >= 200 && stream.status < 300) {
-    const text = stream.body;
-    const facts = [];
-    facts.push(`含 [DONE] 终止符: ${text.includes("[DONE]") ? "是" : "否"}`);
+    const text = stream.rawBody;
+    const facts = [`原始协议：${stream.apiFormat}`];
+    const terminal = stream.normalized;
+    facts.push(`原始流由 AxonHub 解析: ${terminal ? "是" : "否"}`);
     facts.push(`data: 分片数: ${(text.match(/data:/g) ?? []).length}`);
     facts.push(`含注释心跳(: 开头行): ${/^: /m.test(text) ? "是" : "否"}`);
     facts.push(`分片含 usage: ${/"(usage)"\s*:/.test(text) ? "是" : "否"}`);
     const roleFirst = /"role"\s*:\s*"assistant"/.test(text);
     facts.push(`首个分片声明 role: ${roleFirst ? "是" : "否"}`);
-    const streamText = collectStreamText(text);
+    const streamText = collectStreamText(stream.body);
     samples.stream = truncate(`streamed text: ${JSON.stringify(streamText)}\n\n${text}`, 1400);
 
     // 一致性：同一提示的非流式回答与流式拼接文本对比。
     const plain = await chatRequest(
-      channel,
-      headers,
+      run,
       model,
       { messages: [{ role: "user", content: streamPrompt }], max_tokens: 4, temperature: 0, stream: false },
     );
     if (!plain.ok || plain.status < 200 || plain.status >= 300) {
-      setStep("stream", "done", `${text.includes("[DONE]") ? "标准 SSE" : "非标准 SSE"}；非流式对照失败`);
+      setStep("stream", "done", `${terminal ? "标准 SSE" : "未收到终止事件"}；非流式对照失败`);
       evidence.push(makeEvidence("stream", "流式一致性", "info", 0, `${facts.join("；")}；非流式对照请求失败，无法比对内容一致性（见样本）。`));
     } else {
       const plainText = contentOf(plain.body).trim();
@@ -1382,7 +1285,7 @@ async function runStructureProbes(run, evidence, samples) {
       }
     }
   } else {
-    samples.stream = truncate(stream.body, 800);
+    samples.stream = truncate(stream.rawBody, 800);
     setStep("stream", "done", `HTTP ${stream.status}`);
     evidence.push(makeEvidence("stream", "流式一致性", "info", 0, `流式请求返回 HTTP ${stream.status}。`));
   }
@@ -1404,7 +1307,7 @@ async function runDubias(run) {
     setStep("dubias", "fail", "无可用密钥");
     return { ran: false, note: "渠道没有可用密钥，无法调用 Dubias 引擎。" };
   }
-  const { base } = resolveChatEndpoint(channel);
+  const base = resolveExternalChatBase(channel);
   if (!/^https:\/\//i.test(base)) {
     setStep("dubias", "skip", "http 内网地址");
     return { ran: false, note: "该渠道地址不是 https，服务器引擎无法直连。" };
@@ -1533,7 +1436,7 @@ async function runVeridrop(run) {
     setStep("veridrop", "fail", "无可用密钥");
     return { ran: false, note: "渠道没有可用密钥，无法调用 Veridrop 引擎。" };
   }
-  const { base } = resolveChatEndpoint(channel);
+  const base = resolveExternalChatBase(channel);
   if (!/^https:\/\//i.test(base)) {
     setStep("veridrop", "skip", "http 内网地址");
     return { ran: false, note: "该渠道地址不是 https，服务器引擎无法直连。" };
@@ -1989,16 +1892,15 @@ async function run() {
   buildSteps(plan);
 
   const creds = resolveCredentials(channel);
-  const headers = requestHeaders(channel, creds.key);
   const runCtx = {
     channel,
     key: creds.key,
     keyOrigin: creds.origin,
     model,
+    requestModel: state.entries.get(typedModel)?.requestModel || typedModel,
     claim,
     plan,
     enginesEnabled,
-    headers,
     tokenizerProbe: $("#chk-tokenizer").checked,
     structureProbe: $("#chk-structure").checked,
   };
@@ -2006,11 +1908,16 @@ async function run() {
   setStep("channel", "done", `${channel.type} · 密钥来源：${creds.origin}`);
   const startedAt = new Date().toISOString();
   const engines = {};
+  let accessDenied = false;
 
   // 1) local
   if (enginesEnabled.local) {
-    const { evidence, samples, tokenizer, aborted } = await runLocal(runCtx);
-    const verdict = computeVerdict(evidence);
+    const { evidence, samples, tokenizer, aborted, accessDenied: denied } = await runLocal(runCtx);
+    accessDenied = denied === true || runCtx.accessDenied === true;
+    if (aborted) {
+      for (const step of LOCAL_STEPS.slice(2)) setStep(step.id, "skip", "连通性基线未通过");
+    }
+    const verdict = accessDenied ? { code: "unknown", label: "上游拒绝访问，检测未完成", total: 0 } : computeVerdict(evidence);
     engines.local = {
       ran: true,
       aborted,
@@ -2028,9 +1935,18 @@ async function run() {
     };
   }
 
-  // 2) server engines run even when the local probes report "network unreachable",
-  // because the engines reach the upstream through the server network.
-  if (enginesEnabled.dubias) {
+  // External engines use different protocol suites, not an alternate route for denied requests.
+  const unavailableEngine = accessDenied
+    ? "上游拒绝访问，本次停止检测"
+    : enginesEnabled.local && engines.local?.aborted
+      ? "连通性基线未通过，本次停止检测"
+      : (!resolveExternalChatBase(channel) || (runCtx.apiFormat && runCtx.apiFormat !== "openai/chat_completions"))
+      ? "该引擎未适配所选渠道的原生协议"
+      : "";
+  if (enginesEnabled.dubias && unavailableEngine) {
+    setStep("dubias", "skip", unavailableEngine);
+    engines.dubias = { ran: false, note: unavailableEngine };
+  } else if (enginesEnabled.dubias) {
     try {
       engines.dubias = await runDubias(runCtx);
     } catch (error) {
@@ -2039,7 +1955,10 @@ async function run() {
     }
   }
 
-  if (enginesEnabled.veridrop) {
+  if (enginesEnabled.veridrop && unavailableEngine) {
+    setStep("veridrop", "skip", unavailableEngine);
+    engines.veridrop = { ran: false, note: unavailableEngine };
+  } else if (enginesEnabled.veridrop) {
     try {
       engines.veridrop = await runVeridrop(runCtx);
     } catch (error) {

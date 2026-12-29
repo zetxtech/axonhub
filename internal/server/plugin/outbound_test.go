@@ -229,3 +229,22 @@ func (r *recordTripper) maxHitsFor(raw string) int {
 	defer r.mu.Unlock()
 	return r.byURL[raw]
 }
+
+func TestChannelFetchRetainsNetworkGrantAndTransport(t *testing.T) {
+	const target = "https://example.com/v1/probe"
+	trip := &recordTripper{status: http.StatusForbidden, body: "denied"}
+	client := &http.Client{Transport: trip}
+	manager := &Manager{}
+	_, err := manager.FetchChannel(context.Background(), []string{"https://other.example/v1/probe"}, FetchRequest{URL: target}, client)
+	require.Equal(t, hostPermissionDenied, fetchCode(t, err))
+	require.Zero(t, trip.hits)
+	out, err := manager.FetchChannel(context.Background(), []string{target}, FetchRequest{URL: target}, client)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusForbidden, out.Status)
+	require.Equal(t, 1, trip.hits)
+	trip.status = http.StatusFound
+	trip.header = http.Header{"Location": {"https://example.com/alternate"}}
+	_, err = manager.FetchChannel(context.Background(), []string{target}, FetchRequest{URL: target}, client)
+	require.Equal(t, hostInvalidState, fetchCode(t, err))
+	require.Equal(t, 2, trip.hits)
+}

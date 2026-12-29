@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/looplj/axonhub/internal/contexts"
+	"github.com/looplj/axonhub/internal/server/biz"
 	"github.com/looplj/axonhub/internal/server/plugin"
 )
 
@@ -17,11 +18,12 @@ import (
 const pluginFetchJSONLimit = 6*(1<<20) + (64 << 10)
 
 type pluginFetchHandler struct {
-	manager *plugin.Manager
+	manager  *plugin.Manager
+	channels *biz.ChannelService
 }
 
-func newPluginFetchHandler(manager *plugin.Manager) http.Handler {
-	return &pluginFetchHandler{manager: manager}
+func newPluginFetchHandler(manager *plugin.Manager, channels *biz.ChannelService) http.Handler {
+	return &pluginFetchHandler{manager: manager, channels: channels}
 }
 
 func (h *pluginFetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,12 +53,31 @@ func (h *pluginFetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		URL     string            `json:"url"`
-		Method  string            `json:"method"`
-		Headers map[string]string `json:"headers"`
-		Body    string            `json:"body"`
+		URL          string              `json:"url"`
+		Method       string              `json:"method"`
+		Headers      map[string]string   `json:"headers"`
+		Body         string              `json:"body"`
+		ChannelProbe *pluginChannelProbe `json:"channelProbe,omitempty"`
 	}
-	if err := json.Unmarshal(payload, &body); err != nil || strings.TrimSpace(body.URL) == "" {
+	if err := json.Unmarshal(payload, &body); err != nil {
+		writeFetchCode(w, http.StatusBadRequest, "INVALID_ARGUMENT", "invalid fetch request")
+		return
+	}
+	if body.ChannelProbe != nil {
+		if body.URL != "" || body.Method != "" || len(body.Headers) != 0 || body.Body != "" {
+			writeFetchCode(w, http.StatusBadRequest, "INVALID_ARGUMENT", "channel probe cannot include an outbound URL or headers")
+			return
+		}
+		result, err := h.channelProbe(r.Context(), row, *body.ChannelProbe)
+		if err != nil {
+			writeFetchFailure(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+		return
+	}
+	if strings.TrimSpace(body.URL) == "" {
 		writeFetchCode(w, http.StatusBadRequest, "INVALID_ARGUMENT", "url is required")
 		return
 	}

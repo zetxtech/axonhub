@@ -756,6 +756,14 @@
     return call("fetch", params);
   }
 
+  function fetchChannel(channelID, key, body) {
+    if (typeof channelID !== "string" || channelID === "" ||
+        typeof key !== "string" || key === "" || typeof body !== "string" || body === "") {
+      return Promise.reject(bridgeError("INVALID_ARGUMENT"));
+    }
+    return call("fetch", { channelProbe: { channelID: channelID, key: key, body: body } });
+  }
+
   window.addEventListener("message", onMessage);
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onRejection);
@@ -769,7 +777,8 @@
     tables: Object.freeze({ open: openTable }),
     navigate: navigate,
     toast: toast,
-    fetch: fetch
+    fetch: fetch,
+    fetchChannel: fetchChannel
   };
   window.__axonhubDispose = dispose;
 })();

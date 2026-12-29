@@ -16,6 +16,15 @@ AxonHub 插件：一键探测某个渠道 + 某个模型的真伪。页面在控
 
 ## 架构：插件只是连接器
 
+本地探针由 AxonHub 的渠道请求接口执行。插件只提交所选渠道、密钥、模型和探针内容，服务端复用
+实际渠道的端点、模型映射、原生协议转换、请求覆盖和 HTTP 配置，保留原始响应及独立的统一解析结果。
+支持 API Key 类型的 OpenAI Chat Completions、Responses、Anthropic Messages、Gemini 等文本 HTTP 渠道。
+沿用插件已有渠道授权和 HTTPS 网络授权，不跨渠道回退，收到 401/403 即停止。需要特殊签名、隐藏 OAuth
+凭据或专用连接器的渠道，以及非文本服务，不运行该文本探针。
+Dubias/Veridrop 的外部引擎仍使用各自支持的接口；未适配的原生协议明确跳过。
+
+本地测试（不访问任何上游）：`node zjuaim/plugins/channel-fingerprint/tests/channel-probe.test.cjs`。
+
 - 插件本身**不执行**服务器侧检测：它是连接器，负责编排探针、渲染报告、存 KV。
 - `Dubias` 与 `Veridrop` 是**独立部署的服务**（各自一个 docker 服务，独立于 AxonHub 与本仓库）。
   插件只把探测请求发到配置的地址，**引擎不可用时本地快检照常**，报告里标注该段不可用。

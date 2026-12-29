@@ -565,6 +565,15 @@ test("fetch validates arguments, posts to the parent, and resolves a non-2xx res
   assert.deepEqual(json(await pending), { status: 403, headers: { "content-type": "text/plain" }, body: "no" });
   assert.equal(browserFetches, 0);
 
+  await assert.rejects(env.window.axonhub.fetchChannel("", "synthetic", "{}"), (error) => error.code === "INVALID_ARGUMENT");
+  const probe = env.window.axonhub.fetchChannel("gid://axonhub/Channel/1", "synthetic", "{}");
+  const probeCall = calls(env).at(-1).data;
+  assert.equal(probeCall.method, "fetch");
+  assert.deepEqual(json(probeCall.params), { channelProbe: { channelID: "gid://axonhub/Channel/1", key: "synthetic", body: "{}" } });
+  deliver(env, reply(probeCall.id, { ok: true, result: { status: 403, headers: {}, body: "denied", apiFormat: "openai/responses" } }));
+  assert.equal((await probe).status, 403);
+  assert.equal(browserFetches, 0);
+
   const forbidden = env.window.axonhub.fetch("https://evil.example/");
   deliver(env, reply(calls(env).at(-1).data.id, {
     ok: false,

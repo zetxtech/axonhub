@@ -69,6 +69,26 @@ func (m *Manager) Fetch(ctx context.Context, granted []string, req FetchRequest)
 	return fetchOutbound(ctx, granted, req, m.outboundClient())
 }
 
+// FetchChannel preserves the same URL grants, limits and redirect policy as
+// Fetch, but uses the server-resolved channel's configured transport. The
+// plugin cannot supply a proxy, transport, redirect handler or cookie jar.
+func (m *Manager) FetchChannel(ctx context.Context, granted []string, req FetchRequest, channelClient *http.Client) (FetchResult, error) {
+	if channelClient == nil {
+		return FetchResult{}, &FetchError{Code: hostInvalidState, Message: "channel HTTP transport is unavailable"}
+	}
+	client := m.outboundClient()
+	if m == nil || m.outboundTransport == nil {
+		if transport, ok := channelClient.Transport.(*http.Transport); ok && transport.TLSClientConfig != nil && transport.TLSClientConfig.InsecureSkipVerify {
+			return FetchResult{}, &FetchError{Code: hostPermissionDenied, Message: "channel transport disables HTTPS verification"}
+		}
+		if channelClient.Transport != nil {
+			client.Transport = channelClient.Transport
+		}
+		client.Timeout = channelClient.Timeout
+	}
+	return fetchOutbound(ctx, granted, req, client)
+}
+
 func (m *Manager) outboundClient() *http.Client {
 	transport := http.DefaultTransport
 	if m != nil && m.outboundTransport != nil {

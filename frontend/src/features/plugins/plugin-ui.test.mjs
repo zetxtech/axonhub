@@ -189,3 +189,14 @@ test('plugin page copy exists in en and zh-CN', () => {
     assert.notEqual(zh[key], '', `Empty Chinese translation: ${key}`);
   }
 });
+
+
+test('channel probes cannot combine a selected channel with a caller-supplied URL or headers', () => {
+  const probe = {channelID: 'gid://axonhub/Channel/1', key: 'synthetic', body: '{}'};
+  assert.deepEqual(ui.pluginFetchCallParams({channelProbe: probe}), {channelProbe: probe});
+  assert.equal(ui.pluginFetchCallParams({channelProbe: probe,url: 'https://example.com/'}), null);
+  assert.equal(ui.pluginFetchCallParams({channelProbe: probe,headers: {Authorization: 'synthetic'}}), null);
+  assert.equal(ui.pluginFetchCallParams({channelProbe: {...probe,key: ''}}), null);
+  assert.deepEqual(ui.pluginFetchResult({status: 403,headers: {},body: 'denied',apiFormat:'openai/responses'}), {status: 403,headers: {},body: 'denied',apiFormat:'openai/responses'});
+  assert.deepEqual(ui.pluginFetchResult({status: 200,headers: {},body: 'raw',apiFormat: 'anthropic/messages',normalizedBody:'canonical'}), {status: 200,headers: {},body: 'raw',apiFormat: 'anthropic/messages',normalizedBody:'canonical'});
+});

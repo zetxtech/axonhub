@@ -218,17 +218,21 @@ const PLUGIN_FETCH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
 export type PluginFetchMethod = (typeof PLUGIN_FETCH_METHODS)[number];
 
-export interface PluginFetchCall {
+export type PluginFetchCall = {
   url: string;
   method?: PluginFetchMethod;
   headers?: Record<string, string>;
   body?: string;
-}
+} | {
+  channelProbe: { channelID: string; key: string; body: string };
+};
 
 export interface PluginFetchResult {
   status: number;
   headers: Record<string, string>;
   body: string;
+  apiFormat?: string;
+  normalizedBody?: string;
 }
 
 function isPluginFetchMethod(value: unknown): value is PluginFetchMethod {
@@ -251,10 +255,18 @@ function stringRecord(value: unknown): Record<string, string> | null {
 
 // Keeps only the outbound fields. Identity in the message cannot override the frame.
 export function pluginFetchCallParams(params: Record<string, unknown> | null): PluginFetchCall | null {
-  if (!params || typeof params.url !== 'string' || params.url === '') {
-    return null;
+  if (!params) return null;
+  if (params.channelProbe !== undefined) {
+    const probe = params.channelProbe;
+    if (!isRecord(probe) || params.url !== undefined || params.method !== undefined ||
+      params.headers !== undefined || params.body !== undefined ||
+      typeof probe.channelID !== 'string' || !probe.channelID ||
+      typeof probe.key !== 'string' || !probe.key ||
+      typeof probe.body !== 'string' || !probe.body) return null;
+    return { channelProbe: { channelID: probe.channelID, key: probe.key, body: probe.body } };
   }
-  const call: PluginFetchCall = { url: params.url };
+  if (typeof params.url !== 'string' || params.url === '') return null;
+  const call: Extract<PluginFetchCall, { url: string }> = { url: params.url };
   if (params.method !== undefined) {
     if (!isPluginFetchMethod(params.method)) {
       return null;
@@ -285,7 +297,16 @@ export function pluginFetchResult(payload: unknown): PluginFetchResult | null {
   if (!headers) {
     return null;
   }
-  return { status: payload.status, headers, body: payload.body };
+  const result: PluginFetchResult = { status: payload.status, headers, body: payload.body };
+  if (payload.apiFormat !== undefined) {
+    if (typeof payload.apiFormat !== 'string') return null;
+    result.apiFormat = payload.apiFormat;
+  }
+  if (payload.normalizedBody !== undefined) {
+    if (typeof payload.normalizedBody !== 'string') return null;
+    result.normalizedBody = payload.normalizedBody;
+  }
+  return result;
 }
 
 // Host HTTP status for POST /admin/plugins/:pluginId/fetch.

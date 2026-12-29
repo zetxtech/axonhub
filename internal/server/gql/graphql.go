@@ -148,7 +148,7 @@ func NewGraphqlHandlers(deps Dependencies) *GraphqlHandler {
 	return &GraphqlHandler{
 		Graphql:       withEndpointHTTPStatus(gqlSrv),
 		PluginGraphql: newPluginGraphqlHandler(schema, deps.Ent, deps.PluginManager),
-		PluginFetch:   newPluginFetchHandler(deps.PluginManager),
+		PluginFetch:   newPluginFetchHandler(deps.PluginManager, deps.ChannelService),
 		executable:    schema,
 	}
 }
