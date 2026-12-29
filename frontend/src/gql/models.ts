@@ -27,12 +27,13 @@ const MODELS_QUERY = `
   }
 `;
 
-export function useQueryModels() {
+export function useQueryModels(projectID?: string | null) {
   const selectedProjectId = useSelectedProjectId();
 
   return useMutation({
     mutationFn: async (input: QueryModelsInput = {}) => {
-      const headers = selectedProjectId ? { 'X-Project-ID': selectedProjectId } : undefined;
+      const requestProjectID = projectID === undefined ? selectedProjectId : projectID;
+      const headers = requestProjectID ? { 'X-Project-ID': requestProjectID } : undefined;
       const data = await graphqlRequest<{
         queryModels: Model[];
       }>(MODELS_QUERY, { input }, headers);
