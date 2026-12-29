@@ -56,7 +56,7 @@ function PluginPage() {
 
   return (
     <Main fixed className='p-0'>
-      <PluginFrame key={`${i18n.language}:${projectId ?? ''}`} pluginId={match.pluginID} pageKey={match.key} entry={match.entry} context={context} />
+      <PluginFrame key={JSON.stringify([match.pluginID, match.key, i18n.language, projectId ?? null, context])} pluginId={match.pluginID} pageKey={match.key} entry={match.entry} context={context} />
     </Main>
   );
 }

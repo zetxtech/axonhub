@@ -103,6 +103,8 @@ const $ = (sel) => document.querySelector(sel);
 
 const state = {
   channels: [],
+  channel: null,
+  channelSelection: 0,
   entries: new Map(),
   steps: new Map(),
   running: false,
@@ -110,7 +112,6 @@ const state = {
   config: {},
   context: {},
 };
-
 function esc(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -395,22 +396,24 @@ function maskKey(key) {
 // ---------------------------------------------------------------- channels
 
 async function loadChannels() {
-  const data = await gql(`query FingerprintChannels {
-    channels(first: 100) {
-      edges { node {
-        id name type baseURL status
-        supportedModels
-        allModelEntries { requestModel actualModel source }
-        settings {
-          modelMappings { from to }
-        }
-        credentials { apiKey apiKeys isOAuth }
-        defaultEndpoints { apiFormat path baseURL }
-        endpoints { apiFormat path baseURL }
-      } }
-    }
-  }`);
-  state.channels = (data.channels?.edges ?? []).map((e) => e.node);
+  const channels = new Map();
+  const cursors = new Set();
+  let cursor = null;
+  for (;;) {
+    const data = await gql(`query FingerprintChannels($after: Cursor) {
+      channels(first: 100, after: $after) {
+        edges { node { id name type status } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`, { after: cursor });
+    const connection = data.channels;
+    for (const { node } of connection?.edges ?? []) channels.set(node.id, node);
+    if (!connection?.pageInfo?.hasNextPage) break;
+    cursor = connection.pageInfo.endCursor;
+    if (!cursor || cursors.has(cursor)) throw new Error("渠道列表分页失败，请刷新重试。");
+    cursors.add(cursor);
+  }
+  state.channels = [...channels.values()];
   combos["channel-combo"].setOptions(
     state.channels.map((ch) => ({
       value: ch.id,
@@ -421,9 +424,25 @@ async function loadChannels() {
   combos["channel-combo"].setDisabled(false);
 }
 
+async function loadChannel(id) {
+  const data = await gql(`query FingerprintChannel($id: ID!) {
+    channels(first: 1, where: { id: $id }) {
+      edges { node {
+        id name type baseURL status defaultTestModel
+        supportedModels
+        allModelEntries { requestModel actualModel source }
+        credentials { apiKey apiKeys isOAuth }
+        defaultEndpoints { apiFormat path baseURL }
+        endpoints { apiFormat path baseURL }
+      } }
+    }
+  }`, { id });
+  return (data.channels?.edges ?? []).find(({ node }) => node.id === id)?.node ?? null;
+}
+
 function currentChannel() {
   const id = combos["channel-combo"].getValue();
-  return state.channels.find((ch) => ch.id === id) ?? null;
+  return state.channel?.id === id ? state.channel : null;
 }
 
 function channelKeys(ch) {
@@ -433,44 +452,66 @@ function channelKeys(ch) {
   return [...new Set(keys.filter(Boolean))];
 }
 
-function onChannelChange() {
-  const ch = currentChannel();
+function channelModelEntries(ch) {
+  const entries = new Map();
+  for (const entry of ch.allModelEntries ?? []) {
+    if (entry.requestModel && entry.actualModel) entries.set(entry.requestModel, entry);
+  }
+  // Channel tests can select explicitly configured upstream models even when
+  // their direct names are hidden from the normal gateway model catalogue.
+  for (const model of ch.supportedModels ?? []) {
+    if (model && !entries.has(model)) {
+      entries.set(model, { requestModel: model, actualModel: model, source: "direct" });
+    }
+  }
+  return entries;
+}
+
+async function onChannelChange(presetModel) {
+  const selection = ++state.channelSelection;
+  const id = combos["channel-combo"].getValue();
+  state.channel = null;
   state.entries = new Map();
   const hint = $("#model-hint");
+  const status = $("#run-status");
   hint.textContent = "";
-
-  if (!ch) {
-    combos["model-combo"].setOptions([]);
-    combos["key-combo"].setOptions([{ value: "", label: "请先选择渠道" }]);
-    combos["key-combo"].setValue("", { silent: true });
-    $("#key-manual").classList.add("hidden");
-    $("#key-manual").value = "";
-    $("#model-hint").textContent = "";
+  combos["model-combo"].setOptions([]);
+  combos["model-combo"].setValue("", { silent: true });
+  combos["model-combo"].setDisabled(true);
+  combos["key-combo"].setOptions([]);
+  combos["key-combo"].setValue("", { silent: true });
+  combos["key-combo"].setDisabled(true);
+  $("#key-manual").classList.add("hidden");
+  $("#key-manual").value = "";
+  if (!state.running) $("#run-button").disabled = true;
+  if (!id) { status.textContent = ""; return; }
+  status.textContent = "正在读取渠道配置…";
+  let ch;
+  try {
+    ch = await loadChannel(id);
+  } catch (error) {
+    if (selection === state.channelSelection) status.textContent = `渠道加载失败：${error.message}`;
     return;
   }
-
-  const seen = new Set();
-  const entries = ch.allModelEntries ?? [];
-  const modelOptions = [];
-  for (const entry of entries) {
-    if (!entry.actualModel || seen.has(entry.actualModel)) continue;
-    seen.add(entry.actualModel);
-    state.entries.set(entry.actualModel, entry);
-    const mapped = entry.requestModel && entry.requestModel !== entry.actualModel;
-    modelOptions.push({
-      value: entry.actualModel,
-      label: entry.actualModel,
-      sub: mapped ? `${entry.requestModel} → 映射` : entry.source,
-    });
-  }
-  const previousModel = combos["model-combo"].getValue();
+  if (selection !== state.channelSelection || combos["channel-combo"].getValue() !== id) return;
+  if (!ch) { status.textContent = "此渠道不存在或无权访问。"; return; }
+  state.channel = ch;
+  state.entries = channelModelEntries(ch);
+  const modelOptions = [...state.entries.values()].map((entry) => ({
+    value: entry.requestModel,
+    label: entry.requestModel,
+    sub: entry.requestModel !== entry.actualModel ? `→ ${entry.actualModel}` : entry.source,
+  }));
   combos["model-combo"].setOptions(modelOptions);
-  if (previousModel && !modelOptions.some((option) => option.value === previousModel)) {
-    combos["model-combo"].setValue("", { silent: true });
-  }
-  if (entries.length === 1) {
-    combos["model-combo"].setValue(entries[0].actualModel, { silent: true });
-    updateModelHint();
+  combos["model-combo"].setDisabled(false);
+
+  const selectedModel = presetModel || ch.defaultTestModel || (modelOptions.length === 1 ? modelOptions[0].value : "");
+  if (selectedModel && state.entries.has(selectedModel)) {
+    combos["model-combo"].setValue(selectedModel, { silent: true });
+    updateModelHint(ch);
+    status.textContent = "";
+  } else {
+    status.textContent = selectedModel ? `模型 ${selectedModel} 不在当前渠道配置中，请重新选择。` : "";
   }
 
   const keys = channelKeys(ch);
@@ -481,10 +522,11 @@ function onChannelChange() {
   }));
   keyOptions.push({ value: "__manual__", label: "手动输入密钥…" });
   combos["key-combo"].setOptions(keyOptions);
-  $("#key-manual").classList.add("hidden");
-  $("#key-manual").value = "";
+  combos["key-combo"].setDisabled(false);
   if (keys.length) combos["key-combo"].setValue(keys[0], { silent: true });
   else combos["key-combo"].setValue("__manual__", { silent: true });
+  $("#key-manual").classList.toggle("hidden", keys.length > 0);
+  if (!state.running) $("#run-button").disabled = false;
 }
 
 function onKeySelect(option) {
@@ -521,20 +563,12 @@ function updateModelHint(channel = currentChannel()) {
     hint.textContent = `来源：${entry.source}`;
     return;
   }
-  const mapped = [...state.entries.values()].find((item) => item.requestModel === value);
-  if (mapped) {
-    hint.textContent = `渠道映射：${value} → ${mapped.actualModel}（按映射目标发送）`;
-    return;
-  }
-  hint.textContent = "自定义模型 ID（将按原样发送给上游）";
+  hint.textContent = "请选择此渠道已配置的模型。";
 }
 
 function resolveActualModel(value) {
-  if (state.entries.has(value)) return value;
-  const mapped = [...state.entries.values()].find((item) => item.requestModel === value);
-  return mapped ? mapped.actualModel : value;
+  return state.entries.get(value)?.actualModel ?? "";
 }
-
 // ---------------------------------------------------------------- transport
 
 function resolveExternalChatBase(channel) {
@@ -657,7 +691,9 @@ function transportErrorNote(result) {
     case "NETWORK_ERROR":
       return "网络不可达（该渠道可能依赖专属代理或域名被污染）";
     case "INVALID_STATE":
-      return "上游返回重定向，宿主代理不跟随";
+      return result.message || "渠道配置不可用";
+    case "INVALID_ARGUMENT":
+      return result.message || "渠道请求参数无效";
     case "FORBIDDEN":
       return "宿主拒绝了本次渠道访问";
     case "ACCESS_DENIED":
@@ -1214,7 +1250,7 @@ async function runStructureProbes(run, evidence, samples) {
     { messages: [{ role: "user", content: "ping" }], max_tokens: 4 },
   );
   if (!err.ok) {
-    setStep("error", "skip", transportErrorNote(err));
+    setStep("error", "skip", err.code === "INVALID_ARGUMENT" ? "该型号未配置，渠道已在本地拒绝请求" : transportErrorNote(err));
   } else {
     samples.error = truncate(`HTTP ${err.status}\n${err.rawBody}`, 900);
     const relayHints = [];
@@ -1868,8 +1904,8 @@ async function run() {
   if (state.running) return;
   const channel = currentChannel();
   const typedModel = combos["model-combo"].getValue().trim();
-  if (!channel || !typedModel) {
-    $("#run-status").textContent = "请先选择渠道并填写模型。";
+  if (!channel || !state.entries.has(typedModel)) {
+    $("#run-status").textContent = "请先选择渠道及该渠道已配置的模型。";
     return;
   }
   const enginesEnabled = {
@@ -2123,8 +2159,13 @@ async function boot() {
   combos["model-combo"] = createCombobox({
     root: $("#model-combo"),
     filterable: true,
-    allowCustom: true,
-    onChange: () => updateModelHint(),
+    allowCustom: false,
+    onChange: () => {
+      updateModelHint();
+      if (!state.running && currentChannel() && state.entries.has(combos["model-combo"].getValue())) {
+        $("#run-status").textContent = "";
+      }
+    },
   });
   combos["key-combo"] = createCombobox({
     root: $("#key-combo"),
@@ -2132,9 +2173,11 @@ async function boot() {
     onChange: (option) => onKeySelect(option),
   });
   combos["channel-combo"].setDisabled(true);
+  combos["model-combo"].setDisabled(true);
+  combos["key-combo"].setDisabled(true);
+  $("#run-button").disabled = true;
   combos["model-combo"].setOptions([]);
   combos["key-combo"].setOptions([{ value: "", label: "请先选择渠道" }]);
-
   $("#run-button").addEventListener("click", () => run().catch((error) => {
     state.running = false;
     $("#run-button").disabled = false;
@@ -2142,18 +2185,22 @@ async function boot() {
   }));
   $("#copy-button").addEventListener("click", () => copyReport());
 
-  await loadChannels();
+  try {
+    await loadChannels();
+  } catch (error) {
+    $("#run-status").textContent = `渠道列表加载失败：${error.message}`;
+    return;
+  }
 
-  // 深链接预选：渠道行的「指纹检测」入口通过 init context 传入 channel/model。
   const presetChannel = state.context?.channel;
   if (presetChannel) {
-    combos["channel-combo"].setValue(presetChannel);
+    combos["channel-combo"].setValue(presetChannel, { silent: true });
+    if (combos["channel-combo"].getValue()) {
+      await onChannelChange(state.context?.model);
+    } else {
+      $("#run-status").textContent = "此渠道不存在或无权访问，请重新选择。";
+    }
   }
-  const presetModel = state.context?.model;
-  if (presetModel) {
-    combos["model-combo"].setValue(presetModel);
-  }
-
   await loadHistory();
 }
 

@@ -146,6 +146,7 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 		SetEndpoints([]objects.ChannelEndpoint{{APIFormat: "openai/chat_completions", Path: "/intentional-chat", BaseURL: upstream.URL + "/v1"}}).
 		SetSettings(&objects.ChannelSettings{
 			ModelMappings:            []objects.ModelMapping{{From: "model-test", To: "actual-test"}},
+			HideMappedModels:         true,
 			BodyOverrideOperations:   []objects.OverrideOperation{{Op: objects.OverrideOpSet, Path: "temperature", Value: "0.25"}},
 			HeaderOverrideOperations: []objects.OverrideOperation{{Op: objects.OverrideOpSet, Path: "X-Probe-Override", Value: "present"}},
 		}).SaveX(fx.setupCtx).ID
@@ -158,6 +159,22 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 	require.Contains(t, native.body, `"temperature":0.25`)
 	require.Equal(t, "present", native.override)
 	require.Empty(t, hits)
+
+	// Direct IDs hidden from normal routing remain valid for an explicit channel test.
+	for _, model := range []string{"actual-test", "actual-test-obsolete"} {
+		req := body(custom)
+		req["channelProbe"].(map[string]any)["body"] = fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"Say OK"}],"max_tokens":8}`, model)
+		code, payload, raw = fx.postFetch(fx.writerToken, "acme.probe", req, "")
+		if model == "actual-test" {
+			require.Equal(t, http.StatusOK, code, raw)
+			require.Equal(t, float64(200), payload["status"], raw)
+			require.Contains(t, (<-hits).body, `"model":"actual-test"`)
+		} else {
+			require.Equal(t, http.StatusBadRequest, code, raw)
+			require.Contains(t, raw, "not supported in channel")
+			require.Empty(t, hits, "unconfigured models must not reach another upstream or channel")
+		}
+	}
 
 	code, _, raw = fx.postFetch(fx.writerToken, "acme.probe", body(jina), "")
 	require.Equal(t, http.StatusBadRequest, code, raw)

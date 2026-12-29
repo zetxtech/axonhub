@@ -68,9 +68,14 @@ func PrepareChannelProbe(ctx context.Context, ch *biz.Channel, payload []byte) (
 		req.Stream = new(true)
 	}
 	originalModel := req.Model
-	if entry, ok := ch.GetModelEntries()[originalModel]; ok && entry.ActualModel != "" {
-		req.Model = entry.ActualModel
+	entry, ok := ch.GetModelEntries()[originalModel]
+	if !ok {
+		entry, ok = ch.GetDirectModelEntries()[originalModel]
 	}
+	if !ok || entry.ActualModel == "" {
+		return nil, fmt.Errorf("model %s not supported in channel %s", originalModel, ch.Name)
+	}
+	req.Model = entry.ActualModel
 	forced := ch.ForcedAPIFormats(originalModel)
 	if len(forced) == 0 && req.Model != originalModel {
 		forced = ch.ForcedAPIFormats(req.Model)
