@@ -447,6 +447,24 @@ func (svc *ChannelService) GetChannel(ctx context.Context, channelID int) (*Chan
 	return svc.buildChannelWithOutbounds(entity)
 }
 
+// HasExactModelForChannelTest uses the same model entries as an explicit
+// channel test, without constructing an outbound or reading its credentials.
+func (svc *ChannelService) HasExactModelForChannelTest(ctx context.Context, channelID int, modelID string) (bool, error) {
+	entity, err := svc.entFromContext(ctx).Channel.Query().
+		Where(channel.IDEQ(channelID)).
+		Select(channel.FieldSupportedModels, channel.FieldSettings).
+		Only(ctx)
+	if err != nil {
+		return false, err
+	}
+	ch := &Channel{Channel: entity}
+	if ch.IsModelSupported(modelID) {
+		return true, nil
+	}
+	_, found := ch.GetDirectModelEntries()[modelID]
+	return found, nil
+}
+
 // GetChannelWithKey returns a channel with the outbound transformer's API key
 // forced to the given key. This is used by the channel key test flow to test
 // a specific key. Each call creates a fresh channel instance, so the override

@@ -220,7 +220,7 @@
   "models.dialogs.settings.defaultModelAPIIncludeAll.label": "/v1/models 默认返回完整模型信息",
   "models.dialogs.settings.defaultModelAPIIncludeAll.description": "启用后，GET /v1/models 默认返回与 ?include=all 相同的扩展元数据。禁用后，仅返回基础字段，除非显式指定 include。",
   "models.dialogs.settings.autoReasoningEffort.label": "自动推理强度",
-  "models.dialogs.settings.autoReasoningEffort.description": "启用后，像 gpt-5.4-xhigh 这样的模型名会被规范化为 gpt-5.4，并自动将 reasoning_effort 设置为 xhigh、max、low、medium 或 high。",
+  "models.dialogs.settings.autoReasoningEffort.description": "完整模型 ID 已配置时优先保留原名；否则将 gpt-5.4-xhigh 等模型名解析为 gpt-5.4，并自动将 reasoning_effort 设置为 xhigh、max、low、medium 或 high。",
   "models.dialogs.settings.filterUnsupportedInputModality.label": "按输入模态过滤候选模型",
   "models.dialogs.settings.filterUnsupportedInputModality.description": "启用后，当请求包含图片、视频、文档或音频时，会根据模型目录的能力数据跳过不支持该内容的上游模型；目录中没有能力数据的模型不受影响。",
   "models.unassociated.title": "未关联渠道检测",

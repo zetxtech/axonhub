@@ -156,7 +156,7 @@ func TestAutoReasoningEffortMiddleware_OnInboundLlmRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			middleware := applyAutoReasoningEffort(&RequestSettings{ModelSettings: tt.settings})
+			middleware := applyAutoReasoningEffort(&RequestSettings{ModelSettings: tt.settings}, nil)
 			result, err := middleware.OnInboundLlmRequest(context.Background(), tt.request)
 			require.NoError(t, err)
 			require.NotNil(t, result)

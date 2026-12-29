@@ -458,8 +458,8 @@ type SystemModelSettings struct {
 
 	// AutoReasoningEffort controls whether model names with reasoning effort suffixes
 	// like "gpt-5.4-xhigh" are normalized to the base model and reasoning_effort.
-	// When true, the suffix is stripped from model and applied to request.reasoning_effort,
-	// overriding any reasoning_effort already set in the request.
+	// Exact configured model identities take precedence. Otherwise, the suffix
+	// is stripped and applied to reasoning_effort, overriding any supplied value.
 	AutoReasoningEffort bool `json:"auto_reasoning_effort"`
 
 	// ModelBlacklistRegex is a regex pattern. When QueryAllChannelModels is true,
