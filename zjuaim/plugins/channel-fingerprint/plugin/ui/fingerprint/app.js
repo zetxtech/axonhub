@@ -395,8 +395,21 @@ function maskKey(key) {
 
 // ---------------------------------------------------------------- channels
 
+function mergeChannelOptions(rows) {
+  const channels = new Map(state.channels.map((ch) => [ch.id, ch]));
+  for (const { id, name, type, status } of rows) channels.set(id, { id, name, type, status });
+  state.channels = [...channels.values()];
+  combos["channel-combo"].setOptions(
+    state.channels.map((ch) => ({
+      value: ch.id,
+      label: ch.name,
+      sub: ch.type + (ch.status === "enabled" ? "" : ` · ${ch.status}`),
+    })),
+  );
+  combos["channel-combo"].setDisabled(false);
+}
+
 async function loadChannels() {
-  const channels = new Map();
   const cursors = new Set();
   let cursor = null;
   for (;;) {
@@ -407,21 +420,12 @@ async function loadChannels() {
       }
     }`, { after: cursor });
     const connection = data.channels;
-    for (const { node } of connection?.edges ?? []) channels.set(node.id, node);
+    mergeChannelOptions((connection?.edges ?? []).map(({ node }) => node));
     if (!connection?.pageInfo?.hasNextPage) break;
     cursor = connection.pageInfo.endCursor;
     if (!cursor || cursors.has(cursor)) throw new Error("渠道列表分页失败，请刷新重试。");
     cursors.add(cursor);
   }
-  state.channels = [...channels.values()];
-  combos["channel-combo"].setOptions(
-    state.channels.map((ch) => ({
-      value: ch.id,
-      label: ch.name,
-      sub: ch.type + (ch.status === "enabled" ? "" : ` · ${ch.status}`),
-    })),
-  );
-  combos["channel-combo"].setDisabled(false);
 }
 
 async function loadChannel(id) {
@@ -467,7 +471,7 @@ function channelModelEntries(ch) {
   return entries;
 }
 
-async function onChannelChange(presetModel) {
+async function onChannelChange(presetModel, preloadedChannel) {
   const selection = ++state.channelSelection;
   const id = combos["channel-combo"].getValue();
   state.channel = null;
@@ -488,7 +492,7 @@ async function onChannelChange(presetModel) {
   status.textContent = "正在读取渠道配置…";
   let ch;
   try {
-    ch = await loadChannel(id);
+    ch = preloadedChannel?.id === id ? preloadedChannel : await loadChannel(id);
   } catch (error) {
     if (selection === state.channelSelection) status.textContent = `渠道加载失败：${error.message}`;
     return;
@@ -2185,23 +2189,32 @@ async function boot() {
   }));
   $("#copy-button").addEventListener("click", () => copyReport());
 
-  try {
-    await loadChannels();
-  } catch (error) {
-    $("#run-status").textContent = `渠道列表加载失败：${error.message}`;
-    return;
-  }
-
   const presetChannel = state.context?.channel;
   if (presetChannel) {
-    combos["channel-combo"].setValue(presetChannel, { silent: true });
-    if (combos["channel-combo"].getValue()) {
-      await onChannelChange(state.context?.model);
-    } else {
-      $("#run-status").textContent = "此渠道不存在或无权访问，请重新选择。";
+    $("#run-status").textContent = "正在读取渠道配置…";
+    try {
+      const ch = await loadChannel(presetChannel);
+      if (ch) {
+        mergeChannelOptions([ch]);
+        combos["channel-combo"].setValue(ch.id, { silent: true });
+        await onChannelChange(state.context?.model, ch);
+      } else {
+        $("#run-status").textContent = "此渠道不存在或无权访问，请重新选择。";
+      }
+    } catch (error) {
+      $("#run-status").textContent = `渠道加载失败：${error.message}`;
     }
   }
-  await loadHistory();
+
+  const channelHint = $("#channel-hint");
+  const originalHint = channelHint.textContent;
+  channelHint.textContent = presetChannel && currentChannel() ? "正在加载其余渠道…" : "正在加载渠道列表…";
+  const channels = loadChannels().then(() => {
+    channelHint.textContent = originalHint;
+  }).catch((error) => {
+    channelHint.textContent = `渠道列表加载不完整：${error.message}`;
+  });
+  await Promise.all([channels, loadHistory()]);
 }
 
 boot();

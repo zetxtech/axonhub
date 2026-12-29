@@ -37,6 +37,9 @@ const getNode = (selector) => {
 };
 let releaseSlow, slowRequested;
 let delayDetail = false;
+let firstPageRequested, secondPageRequested, releaseFirstPage, releaseSecondPage;
+const firstPage = new Promise(resolve => { firstPageRequested = resolve; });
+const secondPage = new Promise(resolve => { secondPageRequested = resolve; });
 const ctx = vm.createContext({
   window: { axonhub: {
     ready: async () => ({ context: { channel: selected.id, model: selected.defaultTestModel }, config: {} }),
@@ -45,6 +48,15 @@ const ctx = vm.createContext({
       if (query.includes("FingerprintChannels(")) {
         assert.doesNotMatch(query, /credentials/);
         const first = !vars.after;
+        await new Promise(resolve => {
+          if (first) {
+            releaseFirstPage = resolve;
+            firstPageRequested();
+          } else {
+            releaseSecondPage = resolve;
+            secondPageRequested();
+          }
+        });
         const rows = first ? list.slice(0, 100) : list.slice(100);
         return { data: { channels: { edges: rows.map(node => ({ node })), pageInfo: { hasNextPage: first, endCursor: first ? "cursor100" : "cursor146" } } } };
       }
@@ -86,7 +98,21 @@ const setChannel = channelID => check(`combos["channel-combo"].setValue(${JSON.s
 const setModel = model => check(`combos["model-combo"].setValue(${JSON.stringify(model)})`);
 const currentModel = () => check('combos["model-combo"].getValue()');
 (async () => {
-  await check("boot()");
+  const boot = check("boot()");
+  await firstPage;
+  assert.ok(calls[0].query.includes("FingerprintChannel("));
+  assert.equal(check("state.channels.length"), 1);
+  assert.equal(check('combos["channel-combo"].getValue()'), selected.id);
+  assert.equal(currentModel(), argon);
+  assert.equal(getNode("#run-button").disabled, false);
+  assert.equal(check("state.channels[0].credentials"), undefined);
+  releaseFirstPage();
+  await secondPage;
+  assert.equal(check("state.channels.length"), 101);
+  assert.equal(check('combos["channel-combo"].getValue()'), selected.id);
+  assert.equal(currentModel(), argon);
+  releaseSecondPage();
+  await boot;
   assert.equal(check("state.channels.length"), 146);
   assert.equal(check('combos["channel-combo"].getValue()'), selected.id);
   assert.equal(currentModel(), argon);
@@ -117,5 +143,5 @@ const currentModel = () => check('combos["model-combo"].getValue()');
   assert.equal(check("currentChannel().id"), other.id);
   assert.equal(currentModel(), "other-model");
   assert.equal(getNode("#key-manual").classList.contains("hidden"), false);
-  console.log("Passed pagination, deep-link channel/default model, valid alias/direct IDs, obsolete model rejection and stale selection race.");
+  console.log("Passed immediate deep-link preselection while both list pages are blocked, progressive pagination, valid alias/direct IDs, obsolete model rejection and stale selection race.");
 })().catch(error => { console.error(error); process.exitCode = 1; });
