@@ -73,6 +73,10 @@ converters:
 
 # This section declares type mapping between the GraphQL and Go type systems.
 models:
+  CreateAPIKeyProfileTemplateInput:
+    model: github.com/looplj/axonhub/internal/objects.CreateProfileTemplateInput
+  UpdateAPIKeyProfileTemplateInput:
+    model: github.com/looplj/axonhub/internal/objects.UpdateProfileTemplateInput
   ModelCatalogFallbackReason:
     model: github.com/looplj/axonhub/internal/server/biz.ModelCatalogFallbackReason
   ReferencePriceField:

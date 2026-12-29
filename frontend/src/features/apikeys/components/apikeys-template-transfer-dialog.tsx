@@ -21,6 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useMyProjects } from '@/features/projects/data/projects';
 import { useSelectedProjectId } from '@/stores/projectStore';
+import { useTemplatePermissions, type TemplateScope } from '../data/template-scope';
+import { TemplateScopeSelect } from './apikeys-template-scope-select';
 import {
   useApiKeyProfileTemplates,
   useCreateApiKeyProfileTemplate,
@@ -83,11 +85,14 @@ interface ApiKeyTemplateTransferDialogProps {
 export function ApiKeyTemplateTransferDialog({ open, onOpenChange, mode, template }: ApiKeyTemplateTransferDialogProps) {
   const { t } = useTranslation();
   const selectedProjectId = useSelectedProjectId();
+  const { canWriteGlobal, canWriteProject, canWriteAnyProject } = useTemplatePermissions();
+  const [scope, setScope] = useState<TemplateScope>(mode === 'copy' || !canWriteGlobal || !!selectedProjectId ? 'project' : 'global');
   const { data: projects = [], isLoading: isLoadingProjects } = useMyProjects();
   const createTemplate = useCreateApiKeyProfileTemplate();
   const updateTemplate = useUpdateApiKeyProfileTemplate();
   const [payload, setPayload] = useState<TemplateExport | null>(null);
-  const [targetProjectID, setTargetProjectID] = useState('');
+  const [selectedTargetProjectID, setTargetProjectID] = useState('');
+  const targetProjectID = scope === 'global' ? null : selectedTargetProjectID;
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [importError, setImportError] = useState('');
@@ -95,8 +100,8 @@ export function ApiKeyTemplateTransferDialog({ open, onOpenChange, mode, templat
   const [fileInputKey, setFileInputKey] = useState(0);
 
   const availableProjects = useMemo(
-    () => projects.filter((project) => project.status === 'active' && (mode !== 'copy' || project.id !== selectedProjectId)),
-    [mode, projects, selectedProjectId]
+    () => projects.filter((project) => project.status === 'active' && canWriteProject(project.id) && (mode !== 'copy' || project.id !== template?.projectID)),
+    [mode, projects, template?.projectID, canWriteProject]
   );
 
   useEffect(() => {
@@ -113,23 +118,22 @@ export function ApiKeyTemplateTransferDialog({ open, onOpenChange, mode, templat
   }, [mode, open, selectedProjectId, template]);
 
   useEffect(() => {
-    if (!open || targetProjectID || availableProjects.length === 0) return;
-    setTargetProjectID(availableProjects[0].id);
-  }, [availableProjects, open, targetProjectID]);
+    if (!open || scope !== 'project' || availableProjects.length === 0) return;
+    if (!availableProjects.some((project) => project.id === selectedTargetProjectID)) setTargetProjectID(availableProjects[0].id);
+  }, [availableProjects, open, scope, selectedTargetProjectID]);
 
-  const { data: targetTemplates, isLoading: isLoadingTargetTemplates } = useApiKeyProfileTemplates(
-    open && payload && targetProjectID ? targetProjectID : null
-  );
+  const canWriteTarget = scope === 'global' ? canWriteGlobal : canWriteProject(targetProjectID);
+  const { data: targetTemplates, isLoading: isLoadingTargetTemplates } = useApiKeyProfileTemplates(targetProjectID || null, { enabled: open && !!payload && canWriteTarget });
   const matchingTemplate = useMemo(
-    () => targetTemplates?.find((item) => item.name.trim().toLowerCase() === name.trim().toLowerCase()),
-    [name, targetTemplates]
+    () => targetTemplates?.find((item) => item.projectID === targetProjectID && item.name.trim().toLowerCase() === name.trim().toLowerCase()),
+    [name, targetTemplates, targetProjectID]
   );
 
   const sourceChannelIDs = payload?.template.profile.channelIDs ?? [];
-  const crossesProjects = !payload?.sourceProjectID || payload.sourceProjectID !== targetProjectID;
+  const crossesProjects = payload?.sourceProjectID !== targetProjectID;
   const removedChannelCount = crossesProjects ? sourceChannelIDs.length : 0;
   const isPending = createTemplate.isPending || updateTemplate.isPending;
-  const canSubmit = !!payload && !!targetProjectID && !!name.trim() && !isLoadingTargetTemplates && !isPending;
+  const canSubmit = !!payload && canWriteTarget && !!name.trim() && !isLoadingTargetTemplates && !isPending;
 
   const profileForTarget = (): ApiKeyProfile | null => {
     if (!payload) return null;
@@ -142,7 +146,7 @@ export function ApiKeyTemplateTransferDialog({ open, onOpenChange, mode, templat
 
   const saveToTarget = async (overwrite: boolean) => {
     const profile = profileForTarget();
-    if (!profile || !targetProjectID) return;
+    if (!profile || !canWriteTarget) return;
 
     try {
       if (overwrite && matchingTemplate) {
@@ -240,9 +244,10 @@ export function ApiKeyTemplateTransferDialog({ open, onOpenChange, mode, templat
 
             {payload && !noCopyTargets && (
               <>
-                <div className='space-y-2'>
+                {mode === 'import' && <TemplateScopeSelect scope={scope} onChange={setScope} canWriteGlobal={canWriteGlobal} canWriteProject={canWriteAnyProject} disabled={isPending} />}
+                {scope === 'project' && <div className='space-y-2'>
                   <Label>{t('apikeys.templateTransfer.targetProject')}</Label>
-                  <Select value={targetProjectID} onValueChange={setTargetProjectID} disabled={isLoadingProjects || isPending}>
+                  <Select value={targetProjectID ?? ''} onValueChange={setTargetProjectID} disabled={isLoadingProjects || isPending}>
                     <SelectTrigger>
                       <SelectValue placeholder={t('apikeys.templateTransfer.selectProject')} />
                     </SelectTrigger>
@@ -254,7 +259,7 @@ export function ApiKeyTemplateTransferDialog({ open, onOpenChange, mode, templat
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </div>}
 
                 <div className='space-y-2'>
                   <Label htmlFor='transferred-template-name'>{t('apikeys.templates.nameLabel')}</Label>

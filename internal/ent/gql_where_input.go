@@ -493,10 +493,12 @@ type APIKeyProfileTemplateWhereInput struct {
 	DescriptionContainsFold *string  `json:"descriptionContainsFold,omitempty"`
 
 	// "project_id" field predicates.
-	ProjectID      *int  `json:"projectID,omitempty"`
-	ProjectIDNEQ   *int  `json:"projectIDNEQ,omitempty"`
-	ProjectIDIn    []int `json:"projectIDIn,omitempty"`
-	ProjectIDNotIn []int `json:"projectIDNotIn,omitempty"`
+	ProjectID       *int  `json:"projectID,omitempty"`
+	ProjectIDNEQ    *int  `json:"projectIDNEQ,omitempty"`
+	ProjectIDIn     []int `json:"projectIDIn,omitempty"`
+	ProjectIDNotIn  []int `json:"projectIDNotIn,omitempty"`
+	ProjectIDIsNil  bool  `json:"projectIDIsNil,omitempty"`
+	ProjectIDNotNil bool  `json:"projectIDNotNil,omitempty"`
 
 	// "project" edge predicates.
 	HasProject     *bool                `json:"hasProject,omitempty"`
@@ -735,6 +737,12 @@ func (i *APIKeyProfileTemplateWhereInput) P() (predicate.APIKeyProfileTemplate, 
 	}
 	if len(i.ProjectIDNotIn) > 0 {
 		predicates = append(predicates, apikeyprofiletemplate.ProjectIDNotIn(i.ProjectIDNotIn...))
+	}
+	if i.ProjectIDIsNil {
+		predicates = append(predicates, apikeyprofiletemplate.ProjectIDIsNil())
+	}
+	if i.ProjectIDNotNil {
+		predicates = append(predicates, apikeyprofiletemplate.ProjectIDNotNil())
 	}
 
 	if i.HasProject != nil {

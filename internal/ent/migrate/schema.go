@@ -3,6 +3,7 @@
 package migrate
 
 import (
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/dialect/sql/schema"
 	"entgo.io/ent/schema/field"
 )
@@ -70,7 +71,7 @@ var (
 		{Name: "name", Type: field.TypeString},
 		{Name: "description", Type: field.TypeString, Default: ""},
 		{Name: "profile", Type: field.TypeJSON, Nullable: true},
-		{Name: "project_id", Type: field.TypeInt},
+		{Name: "project_id", Type: field.TypeInt, Nullable: true},
 	}
 	// APIKeyProfileTemplatesTable holds the schema information for the "api_key_profile_templates" table.
 	APIKeyProfileTemplatesTable = &schema.Table{
@@ -82,7 +83,7 @@ var (
 				Symbol:     "api_key_profile_templates_projects_api_key_profile_templates",
 				Columns:    []*schema.Column{APIKeyProfileTemplatesColumns[7]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.SetNull,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -90,6 +91,14 @@ var (
 				Name:    "api_key_profile_templates_by_project_name",
 				Unique:  true,
 				Columns: []*schema.Column{APIKeyProfileTemplatesColumns[7], APIKeyProfileTemplatesColumns[4], APIKeyProfileTemplatesColumns[3]},
+			},
+			{
+				Name:    "api_key_profile_templates_by_global_name",
+				Unique:  true,
+				Columns: []*schema.Column{APIKeyProfileTemplatesColumns[4], APIKeyProfileTemplatesColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "project_id IS NULL",
+				},
 			},
 		},
 	}

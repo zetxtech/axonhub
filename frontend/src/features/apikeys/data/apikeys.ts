@@ -49,6 +49,7 @@ function buildApiKeysQuery(permissions: { canViewUsers: boolean }) {
             createdAt
             updatedAt${userFields}
             userID
+            projectID
             key
             name
             type
@@ -96,6 +97,7 @@ function buildApiKeyQuery(permissions: { canViewUsers: boolean }) {
         createdAt
         updatedAt${userFields}
         userID
+        projectID
         key
         name
         type
@@ -353,6 +355,7 @@ const CREATE_APIKEY_PROFILE_TEMPLATE_MUTATION = `
       updatedAt
       name
       description
+      projectID
       linkedProfilesCount
       profile {
         name
@@ -369,6 +372,7 @@ const UPDATE_APIKEY_PROFILE_TEMPLATE_MUTATION = `
       updatedAt
       name
       description
+      projectID
       linkedProfilesCount
       profile {
         name
@@ -857,17 +861,14 @@ export function useRotateApiKey() {
   });
 }
 
-export function useApiKeyProfileTemplates(projectID: string | null) {
+export function useApiKeyProfileTemplates(projectID: string | null, options?: { enabled?: boolean }) {
   const { t } = useTranslation();
   const { handleError } = useErrorHandler();
-  const selectedProjectId = useSelectedProjectId();
-
   return useQuery({
-    queryKey: ['apiKeyProfileTemplates', projectID, selectedProjectId],
+    queryKey: ['apiKeyProfileTemplates', projectID],
     queryFn: async () => {
       try {
-        const requestProjectId = projectID ?? selectedProjectId;
-        const headers = requestProjectId ? { 'X-Project-ID': requestProjectId } : undefined;
+        const headers = projectID ? { 'X-Project-ID': projectID } : undefined;
         const data = await graphqlRequest<{ apiKeyProfileTemplates: { edges: { node: ApiKeyProfileTemplate }[]; totalCount: number } }>(
           APIKEY_PROFILE_TEMPLATES_QUERY,
           {},
@@ -880,17 +881,16 @@ export function useApiKeyProfileTemplates(projectID: string | null) {
         throw error;
       }
     },
-    enabled: !!projectID,
+    enabled: options?.enabled !== false,
   });
 }
 
 export function useCreateApiKeyProfileTemplate() {
   const queryClient = useQueryClient();
-  const selectedProjectId = useSelectedProjectId();
 
   return useMutation({
     mutationFn: (input: CreateApiKeyProfileTemplateInput) => {
-      const requestProjectId = input.projectID ?? selectedProjectId;
+      const requestProjectId = input.projectID;
       const headers = requestProjectId ? { 'X-Project-ID': requestProjectId } : undefined;
       const { profile, ...inputFields } = {
         ...input,
@@ -912,11 +912,10 @@ export function useCreateApiKeyProfileTemplate() {
 
 export function useUpdateApiKeyProfileTemplate() {
   const queryClient = useQueryClient();
-  const selectedProjectId = useSelectedProjectId();
 
   return useMutation({
-    mutationFn: ({ id, input, projectID }: { id: string; input: UpdateApiKeyProfileTemplateInput; projectID?: string | null }) => {
-      const requestProjectId = projectID ?? selectedProjectId;
+    mutationFn: ({ id, input, projectID }: { id: string; input: UpdateApiKeyProfileTemplateInput; projectID: string | null }) => {
+      const requestProjectId = projectID;
       const headers = requestProjectId ? { 'X-Project-ID': requestProjectId } : undefined;
       const { profile, ...inputFields } = input;
       const resolvedProfile = profile ? { ...profile, name: input.name ?? profile.name } : undefined;
@@ -937,11 +936,10 @@ export function useUpdateApiKeyProfileTemplate() {
 export function useDeleteApiKeyProfileTemplate() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const selectedProjectId = useSelectedProjectId();
 
   return useMutation({
-    mutationFn: (id: string) => {
-      const headers = selectedProjectId ? { 'X-Project-ID': selectedProjectId } : undefined;
+    mutationFn: ({ id, projectID }: { id: string; projectID: string | null }) => {
+      const headers = projectID ? { 'X-Project-ID': projectID } : undefined;
       return graphqlRequest<{ deleteApiKeyProfileTemplate: { id: string; name: string } }>(
         DELETE_APIKEY_PROFILE_TEMPLATE_MUTATION,
         { id },
@@ -960,13 +958,12 @@ export function useDeleteApiKeyProfileTemplate() {
   });
 }
 
-export function useLoadApiKeyProfileTemplate() {
+export function useLoadApiKeyProfileTemplate(projectID: string | null) {
   const queryClient = useQueryClient();
-  const selectedProjectId = useSelectedProjectId();
 
   return useMutation({
     mutationFn: (input: { templateID: string; apiKeyID: string }) => {
-      const headers = selectedProjectId ? { 'X-Project-ID': selectedProjectId } : undefined;
+      const headers = projectID ? { 'X-Project-ID': projectID } : undefined;
       return graphqlRequest<{ loadApiKeyProfileTemplate: ApiKey }>(LOAD_APIKEY_PROFILE_TEMPLATE_MUTATION, { input }, headers);
     },
     onSuccess: (_, variables) => {

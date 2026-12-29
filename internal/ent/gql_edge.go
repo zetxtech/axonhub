@@ -50,7 +50,7 @@ func (_m *APIKeyProfileTemplate) Project(ctx context.Context) (*Project, error) 
 	if IsNotLoaded(err) {
 		result, err = _m.QueryProject().Only(ctx)
 	}
-	return result, err
+	return result, MaskNotFound(err)
 }
 
 func (_m *Channel) Requests(

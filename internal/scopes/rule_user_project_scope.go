@@ -167,11 +167,11 @@ func UserProjectScopeReadRule(requiredScope ScopeSlug) privacy.QueryRule {
 
 func projectMemberQueryFilter(requiredScope ScopeSlug) func(ctx context.Context, q privacy.Filter) error {
 	return func(ctx context.Context, q privacy.Filter) error {
-		// Check if project ID is in context
+		// A system-scoped request may intentionally omit X-Project-ID (for
+		// example, the global API-key management page). Keep project-scoped
+		// requests filtered, but allow the caller's system scope to list all
+		// project-owned rows in the unscoped view.
 		projectID, hasProjectID := contexts.GetProjectID(ctx)
-		if !hasProjectID {
-			return privacy.Skipf("Project ID not found in context")
-		}
 
 		currentUser, err := getUserFromContext(ctx)
 		if err != nil {
@@ -184,6 +184,13 @@ func projectMemberQueryFilter(requiredScope ScopeSlug) func(ctx context.Context,
 
 		switch q := q.(type) {
 		case ProjectOwnedFilter:
+			if !hasProjectID {
+				if EffectiveSystemScope(ctx, currentUser, requiredScope) || currentUser.IsOwner {
+					return privacy.Allowf("User %d can query all projects with system scope %s", currentUser.ID, requiredScope)
+				}
+				return privacy.Skipf("Project ID not found in context")
+			}
+
 			// Check if user has global scope permission or project scope permission.
 			if !EffectiveSystemScope(ctx, currentUser, requiredScope) && !EffectiveProjectScope(ctx, currentUser, projectID, requiredScope) {
 				return privacy.Skipf("User %d can not query project %d with scope %s", currentUser.ID, projectID, requiredScope)

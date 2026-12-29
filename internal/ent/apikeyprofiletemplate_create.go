@@ -92,6 +92,14 @@ func (_c *APIKeyProfileTemplateCreate) SetProjectID(v int) *APIKeyProfileTemplat
 	return _c
 }
 
+// SetNillableProjectID sets the "project_id" field if the given value is not nil.
+func (_c *APIKeyProfileTemplateCreate) SetNillableProjectID(v *int) *APIKeyProfileTemplateCreate {
+	if v != nil {
+		_c.SetProjectID(*v)
+	}
+	return _c
+}
+
 // SetProfile sets the "profile" field.
 func (_c *APIKeyProfileTemplateCreate) SetProfile(v *objects.APIKeyProfile) *APIKeyProfileTemplateCreate {
 	_c.mutation.SetProfile(v)
@@ -179,12 +187,6 @@ func (_c *APIKeyProfileTemplateCreate) check() error {
 	}
 	if _, ok := _c.mutation.Description(); !ok {
 		return &ValidationError{Name: "description", err: errors.New(`ent: missing required field "APIKeyProfileTemplate.description"`)}
-	}
-	if _, ok := _c.mutation.ProjectID(); !ok {
-		return &ValidationError{Name: "project_id", err: errors.New(`ent: missing required field "APIKeyProfileTemplate.project_id"`)}
-	}
-	if len(_c.mutation.ProjectIDs()) == 0 {
-		return &ValidationError{Name: "project", err: errors.New(`ent: missing required edge "APIKeyProfileTemplate.project"`)}
 	}
 	return nil
 }
@@ -360,6 +362,24 @@ func (u *APIKeyProfileTemplateUpsert) UpdateDescription() *APIKeyProfileTemplate
 	return u
 }
 
+// SetProjectID sets the "project_id" field.
+func (u *APIKeyProfileTemplateUpsert) SetProjectID(v int) *APIKeyProfileTemplateUpsert {
+	u.Set(apikeyprofiletemplate.FieldProjectID, v)
+	return u
+}
+
+// UpdateProjectID sets the "project_id" field to the value that was provided on create.
+func (u *APIKeyProfileTemplateUpsert) UpdateProjectID() *APIKeyProfileTemplateUpsert {
+	u.SetExcluded(apikeyprofiletemplate.FieldProjectID)
+	return u
+}
+
+// ClearProjectID clears the value of the "project_id" field.
+func (u *APIKeyProfileTemplateUpsert) ClearProjectID() *APIKeyProfileTemplateUpsert {
+	u.SetNull(apikeyprofiletemplate.FieldProjectID)
+	return u
+}
+
 // SetProfile sets the "profile" field.
 func (u *APIKeyProfileTemplateUpsert) SetProfile(v *objects.APIKeyProfile) *APIKeyProfileTemplateUpsert {
 	u.Set(apikeyprofiletemplate.FieldProfile, v)
@@ -391,9 +411,6 @@ func (u *APIKeyProfileTemplateUpsertOne) UpdateNewValues() *APIKeyProfileTemplat
 	u.create.conflict = append(u.create.conflict, sql.ResolveWith(func(s *sql.UpdateSet) {
 		if _, exists := u.create.mutation.CreatedAt(); exists {
 			s.SetIgnore(apikeyprofiletemplate.FieldCreatedAt)
-		}
-		if _, exists := u.create.mutation.ProjectID(); exists {
-			s.SetIgnore(apikeyprofiletemplate.FieldProjectID)
 		}
 	}))
 	return u
@@ -486,6 +503,27 @@ func (u *APIKeyProfileTemplateUpsertOne) SetDescription(v string) *APIKeyProfile
 func (u *APIKeyProfileTemplateUpsertOne) UpdateDescription() *APIKeyProfileTemplateUpsertOne {
 	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
 		s.UpdateDescription()
+	})
+}
+
+// SetProjectID sets the "project_id" field.
+func (u *APIKeyProfileTemplateUpsertOne) SetProjectID(v int) *APIKeyProfileTemplateUpsertOne {
+	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
+		s.SetProjectID(v)
+	})
+}
+
+// UpdateProjectID sets the "project_id" field to the value that was provided on create.
+func (u *APIKeyProfileTemplateUpsertOne) UpdateProjectID() *APIKeyProfileTemplateUpsertOne {
+	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
+		s.UpdateProjectID()
+	})
+}
+
+// ClearProjectID clears the value of the "project_id" field.
+func (u *APIKeyProfileTemplateUpsertOne) ClearProjectID() *APIKeyProfileTemplateUpsertOne {
+	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
+		s.ClearProjectID()
 	})
 }
 
@@ -689,9 +727,6 @@ func (u *APIKeyProfileTemplateUpsertBulk) UpdateNewValues() *APIKeyProfileTempla
 			if _, exists := b.mutation.CreatedAt(); exists {
 				s.SetIgnore(apikeyprofiletemplate.FieldCreatedAt)
 			}
-			if _, exists := b.mutation.ProjectID(); exists {
-				s.SetIgnore(apikeyprofiletemplate.FieldProjectID)
-			}
 		}
 	}))
 	return u
@@ -784,6 +819,27 @@ func (u *APIKeyProfileTemplateUpsertBulk) SetDescription(v string) *APIKeyProfil
 func (u *APIKeyProfileTemplateUpsertBulk) UpdateDescription() *APIKeyProfileTemplateUpsertBulk {
 	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
 		s.UpdateDescription()
+	})
+}
+
+// SetProjectID sets the "project_id" field.
+func (u *APIKeyProfileTemplateUpsertBulk) SetProjectID(v int) *APIKeyProfileTemplateUpsertBulk {
+	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
+		s.SetProjectID(v)
+	})
+}
+
+// UpdateProjectID sets the "project_id" field to the value that was provided on create.
+func (u *APIKeyProfileTemplateUpsertBulk) UpdateProjectID() *APIKeyProfileTemplateUpsertBulk {
+	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
+		s.UpdateProjectID()
+	})
+}
+
+// ClearProjectID clears the value of the "project_id" field.
+func (u *APIKeyProfileTemplateUpsertBulk) ClearProjectID() *APIKeyProfileTemplateUpsertBulk {
+	return u.Update(func(s *APIKeyProfileTemplateUpsert) {
+		s.ClearProjectID()
 	})
 }
 

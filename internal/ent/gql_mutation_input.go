@@ -103,7 +103,7 @@ func (c *APIKeyUpdateOne) SetInput(i UpdateAPIKeyInput) *APIKeyUpdateOne {
 type CreateAPIKeyProfileTemplateInput struct {
 	Name        string
 	Description *string
-	ProjectID   int
+	ProjectID   *int
 }
 
 // Mutate applies the CreateAPIKeyProfileTemplateInput on the APIKeyProfileTemplateMutation builder.
@@ -112,7 +112,9 @@ func (i *CreateAPIKeyProfileTemplateInput) Mutate(m *APIKeyProfileTemplateMutati
 	if v := i.Description; v != nil {
 		m.SetDescription(*v)
 	}
-	m.SetProjectID(i.ProjectID)
+	if v := i.ProjectID; v != nil {
+		m.SetProjectID(*v)
+	}
 }
 
 // SetInput applies the change-set in the CreateAPIKeyProfileTemplateInput on the APIKeyProfileTemplateCreate builder.

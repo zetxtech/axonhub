@@ -6,6 +6,9 @@ import { useQueryModels } from '@/gql/models';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useSelectedProjectId } from '@/stores/projectStore';
+import { useMyProjects } from '@/features/projects/data/projects';
+import { useTemplatePermissions, type TemplateScope } from '../data/template-scope';
+import { TemplateScopeSelect } from './apikeys-template-scope-select';
 import { extractNumberID } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -28,10 +31,19 @@ interface ApiKeyCreateTemplateDialogProps {
 export function ApiKeyCreateTemplateDialog({ open, onOpenChange }: ApiKeyCreateTemplateDialogProps) {
   const { t } = useTranslation();
   const selectedProjectId = useSelectedProjectId();
+  const { canWriteGlobal, canWriteProject, canWriteAnyProject } = useTemplatePermissions();
+  const [scope, setScope] = useState<TemplateScope>(() => selectedProjectId && canWriteProject(selectedProjectId) ? 'project' : canWriteGlobal ? 'global' : 'project');
+  const [targetProjectId, setTargetProjectId] = useState('');
+  const { data: projectsData } = useMyProjects();
+  const availableProjects = projectsData?.filter((project) => project.status === 'active' && canWriteProject(project.id));
+  const projectId = selectedProjectId || targetProjectId || availableProjects?.[0]?.id || null;
+  const effectiveProjectId = scope === 'global' ? null : projectId;
+  const canSelectProject = selectedProjectId ? canWriteProject(selectedProjectId) : canWriteAnyProject;
+  const canSubmit = scope === 'global' ? canWriteGlobal : canWriteProject(effectiveProjectId);
   const createTemplate = useCreateApiKeyProfileTemplate();
-  const { data: existingTemplates } = useApiKeyProfileTemplates(selectedProjectId);
-  const { data: availableModels, mutateAsync: fetchModels } = useQueryModels();
-  const { data: channelsData } = useAllChannelSummarys(selectedProjectId, { enabled: true });
+  const { data: existingTemplates } = useApiKeyProfileTemplates(effectiveProjectId, { enabled: open && canSubmit });
+  const { data: availableModels, mutateAsync: fetchModels } = useQueryModels(effectiveProjectId);
+  const { data: channelsData } = useAllChannelSummarys(effectiveProjectId, { enabled: open && canSubmit });
   const [dialogContent, setDialogContent] = useState<HTMLDivElement | null>(null);
 
   const allTags = useMemo(() => {
@@ -78,9 +90,12 @@ export function ApiKeyCreateTemplateDialog({ open, onOpenChange }: ApiKeyCreateT
   useEffect(() => {
     if (open) {
       form.reset(defaultValues);
-      fetchModels({ statusIn: ['enabled'], includeMapping: true, includePrefix: true });
     }
-  }, [open, form, defaultValues, fetchModels]);
+  }, [open, form, defaultValues]);
+
+  useEffect(() => {
+    if (open && canSubmit) fetchModels({ statusIn: ['enabled'], includeMapping: true, includePrefix: true });
+  }, [open, canSubmit, effectiveProjectId, fetchModels]);
 
   const templateName = form.watch('name');
 
@@ -89,13 +104,13 @@ export function ApiKeyCreateTemplateDialog({ open, onOpenChange }: ApiKeyCreateT
       form.clearErrors('name');
       return;
     }
-    const isDuplicate = existingTemplates?.some((tmpl) => tmpl.name.trim().toLowerCase() === templateName.trim().toLowerCase());
+    const isDuplicate = existingTemplates?.some((tmpl) => tmpl.projectID === effectiveProjectId && tmpl.name.trim().toLowerCase() === templateName.trim().toLowerCase());
     if (isDuplicate) {
       form.setError('name', { type: 'manual', message: t('apikeys.templates.templateNameDuplicate') });
     } else {
       form.clearErrors('name');
     }
-  }, [templateName, existingTemplates, form, t]);
+  }, [templateName, existingTemplates, effectiveProjectId, form, t]);
 
   const {
     fields: mappingFields,
@@ -113,11 +128,15 @@ export function ApiKeyCreateTemplateDialog({ open, onOpenChange }: ApiKeyCreateT
   const quotaPeriodType = form.watch('profile.quota.period.type');
 
   const handleSubmit = async (values: FormValues) => {
+    if (!canSubmit) {
+      toast.error(t('apikeys.profileTemplates.scopePermissionRequired'));
+      return;
+    }
     try {
       await createTemplate.mutateAsync({
         name: values.name,
         description: values.description || '',
-        projectID: selectedProjectId,
+        projectID: effectiveProjectId,
         profile: {
           ...values.profile,
           name: values.name,
@@ -139,17 +158,33 @@ export function ApiKeyCreateTemplateDialog({ open, onOpenChange }: ApiKeyCreateT
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent ref={setDialogContent} className='flex max-h-[90vh] flex-col sm:max-w-4xl'>
+      <DialogContent ref={setDialogContent} className='flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-4xl'>
         <DialogHeader className='shrink-0 text-left'>
           <DialogTitle>{t('apikeys.profileTemplates.createTitle')}</DialogTitle>
           <DialogDescription>{t('apikeys.profileTemplates.createDescription')}</DialogDescription>
         </DialogHeader>
 
-        <div className='flex-1 overflow-y-auto px-1'>
+        <div className='min-h-0 flex-1 overflow-y-auto px-1'>
           <Form {...form}>
             <form id='create-template-form' onSubmit={form.handleSubmit(handleSubmit)} className='space-y-6'>
               <div className='space-y-4 border-b pb-6'>
                 <h3 className='text-lg font-medium'>{t('apikeys.profileTemplates.templateDetails')}</h3>
+                <TemplateScopeSelect scope={scope} onChange={setScope} canWriteGlobal={canWriteGlobal} canWriteProject={canSelectProject} disabled={isSubmitting} />
+                {scope === 'project' && !selectedProjectId && (
+                  <FormItem>
+                    <FormLabel>{t('apikeys.templateTransfer.targetProject')}</FormLabel>
+                    <Select value={projectId ?? ''} onValueChange={setTargetProjectId}>
+                      <SelectTrigger className='w-full sm:w-64'>
+                        <SelectValue placeholder={t('apikeys.templateTransfer.selectProject')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableProjects?.map((project) => (
+                          <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
                 <div className='grid gap-4 md:grid-cols-2'>
                   <FormField
                     control={form.control}
@@ -634,7 +669,7 @@ export function ApiKeyCreateTemplateDialog({ open, onOpenChange }: ApiKeyCreateT
           <Button type='button' variant='outline' onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             {t('common.buttons.cancel')}
           </Button>
-          <Button type='submit' form='create-template-form' disabled={isSubmitting || hasDuplicateError}>
+          <Button type='submit' form='create-template-form' disabled={isSubmitting || hasDuplicateError || !canSubmit}>
             {isSubmitting ? t('common.buttons.saving') : t('apikeys.profileTemplates.createButton')}
           </Button>
         </DialogFooter>

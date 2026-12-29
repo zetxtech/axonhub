@@ -18,6 +18,7 @@ import {
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { useApiKeyProfileTemplates, useLoadApiKeyProfileTemplate, useDeleteApiKeyProfileTemplate } from '../data/apikeys';
 import type { ApiKeyProfileTemplate, ApiKeyProfile } from '../data/schema';
+import { useTemplatePermissions } from '../data/template-scope';
 
 interface ApiKeyLoadTemplatePopoverProps {
   apiKeyID: string;
@@ -33,12 +34,14 @@ function TemplateItem({
   isLoading,
   onDelete,
   isDeleting,
+  canDelete,
 }: {
   template: ApiKeyProfileTemplate;
   onLoad: (template: ApiKeyProfileTemplate) => void;
   isLoading: boolean;
   onDelete: (template: ApiKeyProfileTemplate) => void;
   isDeleting: boolean;
+  canDelete: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const createdDate = format(new Date(template.createdAt), 'PP', {
@@ -61,10 +64,13 @@ function TemplateItem({
               {template.description}
             </div>
           )}
-          <div className='text-muted-foreground/70 mt-1 text-[11px]'>{createdDate}</div>
+          <div className='text-muted-foreground/70 mt-1 flex items-center gap-2 text-[11px]'>
+            <span className='bg-muted rounded px-1.5 py-0.5'>{t(template.projectID ? 'apikeys.profileTemplates.scopeProject' : 'apikeys.profileTemplates.scopeGlobalView')}</span>
+            {createdDate}
+          </div>
         </div>
       </button>
-      <button
+      {canDelete && <button
         type='button'
         className='text-muted-foreground hover:text-destructive mt-0.5 shrink-0 rounded p-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
         onClick={(e) => {
@@ -75,7 +81,7 @@ function TemplateItem({
         aria-label={t('apikeys.templates.deleteButton')}
       >
         {isDeleting ? <IconLoader2 className='h-3.5 w-3.5 animate-spin' /> : <IconTrash className='h-3.5 w-3.5' />}
-      </button>
+      </button>}
     </div>
   );
 }
@@ -92,7 +98,8 @@ export function ApiKeyLoadTemplatePopover({
   const [deleteTarget, setDeleteTarget] = useState<ApiKeyProfileTemplate | null>(null);
 
   const { data: templates, isLoading: isLoadingTemplates } = useApiKeyProfileTemplates(projectID);
-  const loadTemplate = useLoadApiKeyProfileTemplate();
+  const loadTemplate = useLoadApiKeyProfileTemplate(projectID);
+  const { canWriteTemplate } = useTemplatePermissions();
   const deleteTemplate = useDeleteApiKeyProfileTemplate();
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
 
@@ -128,14 +135,14 @@ export function ApiKeyLoadTemplatePopover({
     const targetId = deleteTarget.id;
     setDeletingTemplateId(targetId);
     setDeleteTarget(null);
-    deleteTemplate.mutate(targetId, {
+    deleteTemplate.mutate({ id: targetId, projectID: deleteTarget.projectID }, {
       onSettled: () => {
         setDeletingTemplateId(null);
       },
     });
   };
 
-  const templateList = templates ?? [];
+  const templateList = (templates ?? []).filter((template) => template.projectID === null || template.projectID === projectID);
   const isEmpty = !isLoadingTemplates && templateList.length === 0;
 
   return (
@@ -181,6 +188,7 @@ export function ApiKeyLoadTemplatePopover({
                     isLoading={loadingTemplateId === template.id}
                     onDelete={setDeleteTarget}
                     isDeleting={deletingTemplateId === template.id}
+                    canDelete={canWriteTemplate(template.projectID)}
                   />
                 ))}
               </div>

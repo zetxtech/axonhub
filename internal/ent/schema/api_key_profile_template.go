@@ -3,6 +3,7 @@ package schema
 import (
 	"entgo.io/contrib/entgql"
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
@@ -29,6 +30,10 @@ func (APIKeyProfileTemplate) Indexes() []ent.Index {
 		index.Fields("project_id", "name", "deleted_at").
 			StorageKey("api_key_profile_templates_by_project_name").
 			Unique(),
+		index.Fields("name", "deleted_at").
+			StorageKey("api_key_profile_templates_by_global_name").
+			Annotations(entsql.IndexWhere("project_id IS NULL")).
+			Unique(),
 	}
 }
 
@@ -40,7 +45,7 @@ func (APIKeyProfileTemplate) Fields() []ent.Field {
 			Default("").
 			Comment("Template description"),
 		field.Int("project_id").
-			Immutable().
+			Optional().
 			Comment("Project ID, set via project edge").
 			Annotations(
 				entgql.Skip(entgql.SkipMutationUpdateInput),
@@ -58,8 +63,6 @@ func (APIKeyProfileTemplate) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("project", Project.Type).
 			Unique().
-			Immutable().
-			Required().
 			Annotations(
 				entgql.Skip(entgql.SkipMutationUpdateInput),
 			).
@@ -78,13 +81,10 @@ func (APIKeyProfileTemplate) Annotations() []schema.Annotation {
 func (APIKeyProfileTemplate) Policy() ent.Policy {
 	return scopes.Policy{
 		Query: scopes.QueryPolicy{
-			scopes.UserProjectScopeReadRule(scopes.ScopeReadAPIKeys),
-			scopes.APIKeyProjectScopeReadRule(scopes.ScopeReadAPIKeys), // OpenAPI service account 加载模板
-			scopes.OwnerRule(),
+			scopes.APIKeyProfileTemplateReadRule(),
 		},
 		Mutation: scopes.MutationPolicy{
-			scopes.UserProjectScopeWriteRule(scopes.ScopeWriteAPIKeys),
-			scopes.OwnerRule(),
+			scopes.APIKeyProfileTemplateWriteRule(),
 		},
 	}
 }

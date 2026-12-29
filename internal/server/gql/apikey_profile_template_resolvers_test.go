@@ -71,6 +71,39 @@ func createTestProject(t *testing.T, ctx context.Context, client *ent.Client) *e
 	return testProject
 }
 
+func TestApiKeyProfileTemplate_CreateInputScope(t *testing.T) {
+	ec := executionContext{executableSchema: &executableSchema{resolvers: &Resolver{}}}
+	for _, input := range []map[string]any{
+		{"name": "global"},
+		{"name": "global", "projectID": nil},
+	} {
+		got, err := ec.unmarshalInputCreateAPIKeyProfileTemplateInput(context.Background(), input)
+		require.NoError(t, err)
+		require.Nil(t, got.ProjectID)
+	}
+	got, err := ec.unmarshalInputCreateAPIKeyProfileTemplateInput(context.Background(), map[string]any{
+		"name": "local", "projectID": "gid://axonhub/Project/7",
+	})
+	require.NoError(t, err)
+	require.Equal(t, &objects.GUID{Type: ent.TypeProject, ID: 7}, got.ProjectID)
+}
+
+func TestApiKeyProfileTemplate_UpdateInputScope(t *testing.T) {
+	ec := executionContext{executableSchema: &executableSchema{resolvers: &Resolver{}}}
+	got, err := ec.unmarshalInputUpdateAPIKeyProfileTemplateInput(context.Background(), map[string]any{
+		"scopeChange": true, "scopeProjectID": nil,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, got.ScopeChange)
+	require.True(t, *got.ScopeChange)
+	require.Nil(t, got.ScopeProjectID)
+	got, err = ec.unmarshalInputUpdateAPIKeyProfileTemplateInput(context.Background(), map[string]any{
+		"scopeChange": true, "scopeProjectID": "gid://axonhub/Project/7",
+	})
+	require.NoError(t, err)
+	require.Equal(t, &objects.GUID{Type: ent.TypeProject, ID: 7}, got.ScopeProjectID)
+}
+
 func TestApiKeyProfileTemplate_CreateTemplate(t *testing.T) {
 	mutationResolver, _, ctx, client := setupTestAPIKeyProfileTemplateResolvers(t)
 	defer client.Close()
@@ -80,10 +113,10 @@ func TestApiKeyProfileTemplate_CreateTemplate(t *testing.T) {
 
 	testProject := createTestProject(t, ctx, client)
 
-	input := ent.CreateAPIKeyProfileTemplateInput{
+	input := objects.CreateProfileTemplateInput{
 		Name:        "my-template",
 		Description: ptrStr("A test template"),
-		ProjectID:   testProject.ID,
+		ProjectID:   &objects.GUID{Type: ent.TypeProject, ID: testProject.ID},
 	}
 
 	profile := objects.APIKeyProfile{
@@ -119,7 +152,7 @@ func TestApiKeyProfileTemplate_UpdateTemplate(t *testing.T) {
 		Save(ctx)
 	require.NoError(t, err)
 
-	input := ent.UpdateAPIKeyProfileTemplateInput{
+	input := objects.UpdateProfileTemplateInput{
 		Name:        ptrStr("updated-name"),
 		Description: ptrStr("updated desc"),
 	}

@@ -4,6 +4,7 @@ import { IconCopy, IconLoader2, IconPencil, IconPlus, IconTemplate, IconTrash, I
 import { zhCN, enUS } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
 import { useSelectedProjectId } from '@/stores/projectStore';
+import { useTemplatePermissions } from '../data/template-scope';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,6 +35,7 @@ function TemplateItem({
   onEdit,
   isEditing,
   onCopy,
+  canWrite,
 }: {
   template: ApiKeyProfileTemplate;
   onDelete: (template: ApiKeyProfileTemplate) => void;
@@ -41,6 +43,7 @@ function TemplateItem({
   onEdit: (template: ApiKeyProfileTemplate) => void;
   isEditing: boolean;
   onCopy: (template: ApiKeyProfileTemplate) => void;
+  canWrite: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language?.startsWith('zh') ? zhCN : enUS;
@@ -53,40 +56,28 @@ function TemplateItem({
       <div className='min-w-0 flex-1'>
         <div className='text-foreground text-sm font-medium'>{template.name}</div>
         {template.description && <div className='text-muted-foreground mt-0.5 truncate text-xs'>{template.description}</div>}
-        <div className='text-muted-foreground/70 mt-1 flex items-center gap-3 text-[11px]'>
+        <div className='text-muted-foreground/70 mt-1 flex flex-wrap items-center gap-2 text-[11px]'>
+          <span className='bg-muted rounded px-1.5 py-0.5'>{t(template.projectID ? 'apikeys.profileTemplates.scopeProject' : 'apikeys.profileTemplates.scopeGlobalView')}</span>
           <span>{template.profile?.name}</span>
           {mappingCount > 0 && <span>{t('apikeys.profileTemplates.mappingCount', { count: mappingCount })}</span>}
           <span>{t('apikeys.profileTemplates.linkedCount', { count: template.linkedProfilesCount })}</span>
           <span>{createdDate}</span>
         </div>
       </div>
-      <button
-        type='button'
-        className='text-muted-foreground hover:text-foreground mt-0.5 shrink-0 rounded p-1 transition-colors'
-        onClick={() => onCopy(template)}
-        aria-label={t('apikeys.templateTransfer.copyButton')}
-      >
-        <IconCopy className='h-3.5 w-3.5' />
-      </button>
       <TemplateExportButton template={template} />
-      <button
-        type='button'
-        className='text-muted-foreground hover:text-foreground mt-0.5 shrink-0 rounded p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-50'
-        onClick={() => onEdit(template)}
-        disabled={isEditing}
-        aria-label={t('apikeys.profileTemplates.editButton')}
-      >
-        <IconPencil className='h-3.5 w-3.5' />
-      </button>
-      <button
-        type='button'
-        className='text-muted-foreground hover:text-destructive mt-0.5 shrink-0 rounded p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-50'
-        onClick={() => onDelete(template)}
-        disabled={isDeleting}
-        aria-label={t('apikeys.templates.deleteButton')}
-      >
-        {isDeleting ? <IconLoader2 className='h-3.5 w-3.5 animate-spin' /> : <IconTrash className='h-3.5 w-3.5' />}
-      </button>
+      {canWrite && (
+        <>
+          <button type='button' className='text-muted-foreground hover:text-foreground mt-0.5 shrink-0 rounded p-1' onClick={() => onCopy(template)} aria-label={t('apikeys.templateTransfer.copyButton')}>
+            <IconCopy className='h-3.5 w-3.5' />
+          </button>
+          <button type='button' className='text-muted-foreground hover:text-foreground mt-0.5 shrink-0 rounded p-1' onClick={() => onEdit(template)} disabled={isEditing} aria-label={t('apikeys.profileTemplates.editButton')}>
+            <IconPencil className='h-3.5 w-3.5' />
+          </button>
+          <button type='button' className='text-muted-foreground hover:text-destructive mt-0.5 shrink-0 rounded p-1' onClick={() => onDelete(template)} disabled={isDeleting} aria-label={t('apikeys.templates.deleteButton')}>
+            {isDeleting ? <IconLoader2 className='h-3.5 w-3.5 animate-spin' /> : <IconTrash className='h-3.5 w-3.5' />}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -94,6 +85,7 @@ function TemplateItem({
 export function ApiKeysProfileTemplatesDialog({ open, onOpenChange }: ApiKeysProfileTemplatesDialogProps) {
   const { t } = useTranslation();
   const selectedProjectId = useSelectedProjectId();
+  const { canWriteGlobal, canWriteProject, canWriteAnyProject, canWriteTemplate } = useTemplatePermissions();
   const [deleteTarget, setDeleteTarget] = useState<ApiKeyProfileTemplate | null>(null);
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -110,7 +102,7 @@ export function ApiKeysProfileTemplatesDialog({ open, onOpenChange }: ApiKeysPro
     const targetId = deleteTarget.id;
     setDeletingTemplateId(targetId);
     setDeleteTarget(null);
-    deleteTemplate.mutate(targetId, {
+    deleteTemplate.mutate({ id: targetId, projectID: deleteTarget.projectID }, {
       onSettled: () => {
         setDeletingTemplateId(null);
       },
@@ -119,12 +111,13 @@ export function ApiKeysProfileTemplatesDialog({ open, onOpenChange }: ApiKeysPro
 
   const templateList = templates ?? [];
   const isEmpty = !isLoadingTemplates && templateList.length === 0;
+  const canWrite = canWriteGlobal || (selectedProjectId ? canWriteProject(selectedProjectId) : canWriteAnyProject);
 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className='sm:max-w-lg'>
-          <DialogHeader className='text-left'>
+        <DialogContent className='flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-lg'>
+          <DialogHeader className='shrink-0 text-left'>
             <DialogTitle className='flex items-center gap-2'>
               <IconTemplate className='h-5 w-5' />
               {t('apikeys.profileTemplates.title')}
@@ -132,8 +125,8 @@ export function ApiKeysProfileTemplatesDialog({ open, onOpenChange }: ApiKeysPro
             <DialogDescription>{t('apikeys.profileTemplates.description')}</DialogDescription>
           </DialogHeader>
 
-          {!isEmpty && !isLoadingTemplates && (
-            <div className='flex justify-end gap-2'>
+          {canWrite && !isEmpty && !isLoadingTemplates && (
+            <div className='flex shrink-0 justify-end gap-2'>
               <Button variant='outline' size='sm' onClick={() => setImportDialogOpen(true)} className='flex items-center gap-2'>
                 <IconUpload className='h-4 w-4' />
                 {t('apikeys.templateTransfer.importButton')}
@@ -160,7 +153,7 @@ export function ApiKeysProfileTemplatesDialog({ open, onOpenChange }: ApiKeysPro
           )}
 
           {!isEmpty && !isLoadingTemplates && (
-            <div className='max-h-[400px] overflow-y-auto'>
+            <div className='min-h-0 max-h-[400px] flex-1 overflow-y-auto'>
               <div className='py-1'>
                 {templateList.map((template) => (
                   <TemplateItem
@@ -171,14 +164,15 @@ export function ApiKeysProfileTemplatesDialog({ open, onOpenChange }: ApiKeysPro
                     onEdit={setEditTarget}
                     isEditing={editingTemplateId === template.id}
                     onCopy={setCopyTarget}
+                    canWrite={canWriteTemplate(template.projectID)}
                   />
                 ))}
               </div>
             </div>
           )}
 
-          <div className='flex justify-end gap-2'>
-            {isEmpty && (
+          <div className='flex shrink-0 justify-end gap-2'>
+            {canWrite && isEmpty && (
               <>
                 <Button variant='outline' onClick={() => setImportDialogOpen(true)} size='sm' className='flex items-center gap-2'>
                   <IconUpload className='h-4 w-4' />

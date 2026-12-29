@@ -43,6 +43,7 @@ export function normalizeApiKeyProfileRoutingPolicy<T extends { loadBalanceStrat
 // API Key schema based on GraphQL schema
 export const apiKeySchema = z.object({
   id: z.string(),
+  projectID: z.string().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
   user: userSchema.partial().optional().nullable(),
@@ -222,7 +223,7 @@ export const apiKeyProfileTemplateSchema = z.object({
   name: z.string(),
   description: z.string().default(''),
   profile: apiKeyProfileSchema,
-  projectID: z.string(),
+  projectID: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
   linkedProfilesCount: z.number().int().nonnegative().default(0),
@@ -233,7 +234,7 @@ export type ApiKeyProfileTemplate = z.infer<typeof apiKeyProfileTemplateSchema>;
 export const createApiKeyProfileTemplateInputSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   description: z.string().optional(),
-  projectID: z.string(),
+  projectID: z.string().nullable(),
   profile: apiKeyProfileSchema,
 });
 export type CreateApiKeyProfileTemplateInput = z.infer<typeof createApiKeyProfileTemplateInputSchema>;
@@ -243,6 +244,8 @@ export const updateApiKeyProfileTemplateInputSchema = z.object({
   name: z.string().min(1, 'Name is required').optional(),
   description: z.string().optional(),
   profile: apiKeyProfileSchema.optional(),
+  scopeChange: z.boolean().optional(),
+  scopeProjectID: z.string().nullable().optional(),
 });
 export type UpdateApiKeyProfileTemplateInput = z.infer<typeof updateApiKeyProfileTemplateInputSchema>;
 

@@ -6,6 +6,10 @@ import { useQueryModels } from '@/gql/models';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useSelectedProjectId } from '@/stores/projectStore';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useMyProjects, useProjects } from '@/features/projects/data/projects';
+import { useTemplatePermissions, type TemplateScope } from '../data/template-scope';
+import { TemplateScopeSelect } from './apikeys-template-scope-select';
 import { extractNumberID } from '@/lib/utils';
 import {
   AlertDialog,
@@ -27,7 +31,7 @@ import { TagsAutocompleteInput } from '@/components/ui/tags-autocomplete-input';
 import { Textarea } from '@/components/ui/textarea';
 import { AutoComplete } from '@/components/auto-complete';
 import { useAllChannelSummarys } from '@/features/channels/data/channels';
-import { useUpdateApiKeyProfileTemplate } from '../data/apikeys';
+import { useApiKeyProfileTemplates, useUpdateApiKeyProfileTemplate } from '../data/apikeys';
 import { normalizeRoutingPolicyValue, type ApiKeyProfileTemplate } from '../data/schema';
 import { formSchemaFactory, type FormValues } from '../data/template-form-schema';
 
@@ -40,9 +44,25 @@ interface ApiKeyEditTemplateDialogProps {
 export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKeyEditTemplateDialogProps) {
   const { t } = useTranslation();
   const selectedProjectId = useSelectedProjectId();
+  const { isOwner } = usePermissions();
+  const { canWriteGlobal, canWriteProject, canWriteAnyProject, canWriteTemplate } = useTemplatePermissions();
+  const [scope, setScope] = useState<TemplateScope>(template.projectID ? 'project' : 'global');
+  const [targetProjectId, setTargetProjectId] = useState('');
+  const { data: memberProjects } = useMyProjects();
+  const { data: systemProjects } = useProjects({ first: 100 }, { enabled: open && isOwner && !selectedProjectId && !template.projectID });
+  const availableProjects = (systemProjects?.edges.map((edge) => edge.node) ?? memberProjects ?? [])
+    .filter((project) => project.status === 'active' && canWriteProject(project.id));
+  const projectId = template.projectID ?? selectedProjectId ?? (targetProjectId || availableProjects[0]?.id || null);
+  const effectiveProjectId = scope === 'global' ? null : projectId;
+  const canWriteSource = canWriteTemplate(template.projectID);
+  const canSelectGlobal = canWriteSource && canWriteGlobal;
+  const canSelectProject = canWriteSource && (template.projectID || selectedProjectId ? canWriteProject(projectId) : canWriteAnyProject);
+  const scopeChanged = effectiveProjectId !== template.projectID;
+  const canSubmit = canWriteSource && (scope === 'global' ? canWriteGlobal : canWriteProject(effectiveProjectId));
   const updateTemplate = useUpdateApiKeyProfileTemplate();
-  const { data: availableModels, mutateAsync: fetchModels } = useQueryModels();
-  const { data: channelsData } = useAllChannelSummarys(selectedProjectId, { enabled: true });
+  const { data: existingTemplates } = useApiKeyProfileTemplates(effectiveProjectId, { enabled: open && canSubmit });
+  const { data: availableModels, mutateAsync: fetchModels } = useQueryModels(effectiveProjectId);
+  const { data: channelsData } = useAllChannelSummarys(effectiveProjectId, { enabled: open && canSubmit });
   const [dialogContent, setDialogContent] = useState<HTMLDivElement | null>(null);
   const [publishValues, setPublishValues] = useState<FormValues | null>(null);
 
@@ -114,9 +134,16 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
   useEffect(() => {
     if (open) {
       form.reset(defaultValues);
-      fetchModels({ statusIn: ['enabled'], includeMapping: true, includePrefix: true });
     }
-  }, [open, form, defaultValues, fetchModels]);
+  }, [open, form, defaultValues]);
+
+  useEffect(() => {
+    if (open && canSubmit) fetchModels({ statusIn: ['enabled'], includeMapping: true, includePrefix: true });
+  }, [open, canSubmit, effectiveProjectId, fetchModels]);
+
+  const hasDuplicate = !!watchName?.trim() && !!existingTemplates?.some((item) =>
+    item.id !== template.id && item.projectID === effectiveProjectId && item.name.trim().toLowerCase() === watchName.trim().toLowerCase()
+  );
 
   const {
     fields: mappingFields,
@@ -134,10 +161,13 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
   const quotaPeriodType = form.watch('profile.quota.period.type');
 
   const publishTemplate = async (values: FormValues) => {
+    if (!canSubmit || hasDuplicate) return;
     try {
       await updateTemplate.mutateAsync({
         id: template.id,
+        projectID: template.projectID ?? effectiveProjectId,
         input: {
+          ...(scopeChanged ? { scopeChange: true, scopeProjectID: effectiveProjectId } : {}),
           name: values.name,
           description: values.description || '',
           profile: {
@@ -149,13 +179,23 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
       toast.success(t('apikeys.profileTemplates.editSuccess'));
       setPublishValues(null);
       onOpenChange(false);
-    } catch {
-      toast.error(t('apikeys.profileTemplates.editError'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('This global template is linked to API key profiles in other projects.')) {
+        toast.error(t('apikeys.profileTemplates.scopeLinkedProjectsError'));
+      } else if (message.includes('Changing the template level requires write permission for both')) {
+        toast.error(t('apikeys.profileTemplates.scopeChangePermissionError'));
+      } else if (message.includes('A project template cannot be moved directly to a different project.')) {
+        toast.error(t('apikeys.profileTemplates.scopeCrossProjectError'));
+      } else {
+        toast.error(message || t('apikeys.profileTemplates.editError'));
+      }
     }
   };
 
   const handleSubmit = async (values: FormValues) => {
-    if (template.linkedProfilesCount > 0) {
+    if (!canSubmit || hasDuplicate) return;
+    if (scopeChanged || template.linkedProfilesCount > 0) {
       setPublishValues(values);
       return;
     }
@@ -172,17 +212,33 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent ref={setDialogContent} className='flex max-h-[90vh] flex-col sm:max-w-4xl'>
+        <DialogContent ref={setDialogContent} className='flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-4xl'>
           <DialogHeader className='shrink-0 text-left'>
             <DialogTitle>{t('apikeys.profileTemplates.editTitle')}</DialogTitle>
             <DialogDescription>{t('apikeys.profileTemplates.editDescription')}</DialogDescription>
           </DialogHeader>
 
-          <div className='flex-1 overflow-y-auto px-1'>
+          <div className='min-h-0 flex-1 overflow-y-auto px-1'>
             <Form {...form}>
               <form id='edit-template-form' onSubmit={form.handleSubmit(handleSubmit)} className='space-y-6'>
                 <div className='space-y-4 border-b pb-6'>
                   <h3 className='text-lg font-medium'>{t('apikeys.profileTemplates.templateDetails')}</h3>
+                  <TemplateScopeSelect scope={scope} onChange={setScope} canWriteGlobal={canSelectGlobal} canWriteProject={canSelectProject} disabled={isSubmitting} />
+                  {scope === 'project' && !template.projectID && !selectedProjectId && (
+                    <FormItem>
+                      <FormLabel>{t('apikeys.templateTransfer.targetProject')}</FormLabel>
+                      <Select value={projectId ?? ''} onValueChange={setTargetProjectId} disabled={isSubmitting}>
+                        <SelectTrigger className='w-full sm:w-64'>
+                          <SelectValue placeholder={t('apikeys.templateTransfer.selectProject')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableProjects.map((project) => (
+                            <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormItem>
+                  )}
                   <div className='grid gap-4 md:grid-cols-2'>
                     <FormField
                       control={form.control}
@@ -193,6 +249,7 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
                           <FormControl>
                             <Input {...field} placeholder={t('apikeys.templates.namePlaceholder')} />
                           </FormControl>
+                          {hasDuplicate && <p className='text-destructive text-sm'>{t('apikeys.templates.templateNameDuplicate')}</p>}
                           <FormMessage />
                         </FormItem>
                       )}
@@ -668,10 +725,10 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
             <Button type='button' variant='outline' onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               {t('common.buttons.cancel')}
             </Button>
-            <Button type='submit' form='edit-template-form' disabled={isSubmitting}>
+            <Button type='submit' form='edit-template-form' disabled={isSubmitting || !canSubmit || hasDuplicate}>
               {isSubmitting
                 ? t('common.buttons.saving')
-                : template.linkedProfilesCount > 0
+                : scopeChanged || template.linkedProfilesCount > 0
                   ? t('apikeys.profileTemplates.publishButton')
                   : t('apikeys.profileTemplates.editButton')}
             </Button>
@@ -681,18 +738,17 @@ export function ApiKeyEditTemplateDialog({ open, onOpenChange, template }: ApiKe
       <AlertDialog open={publishValues !== null} onOpenChange={(isOpen) => !isOpen && setPublishValues(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('apikeys.profileTemplates.publishConfirmTitle')}</AlertDialogTitle>
+            <AlertDialogTitle>{t(scopeChanged ? 'apikeys.profileTemplates.scopeChangeConfirmTitle' : 'apikeys.profileTemplates.publishConfirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('apikeys.profileTemplates.publishConfirmDescription', {
-                name: template.name,
-                count: template.linkedProfilesCount,
-              })}
+              {scopeChanged
+                ? t(scope === 'global' ? 'apikeys.profileTemplates.scopeToGlobalConfirm' : 'apikeys.profileTemplates.scopeToProjectConfirm')
+                : t('apikeys.profileTemplates.publishConfirmDescription', { name: template.name, count: template.linkedProfilesCount })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isSubmitting}>{t('common.buttons.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={isSubmitting}
+              disabled={isSubmitting || !canSubmit || hasDuplicate}
               onClick={(event) => {
                 event.preventDefault();
                 if (publishValues) void publishTemplate(publishValues);

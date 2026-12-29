@@ -772,13 +772,34 @@ func (r *mutationResolver) SyncChannelModels(ctx context.Context, channelID obje
 }
 
 // CreateAPIKeyProfileTemplate is the resolver for the createApiKeyProfileTemplate field.
-func (r *mutationResolver) CreateAPIKeyProfileTemplate(ctx context.Context, input ent.CreateAPIKeyProfileTemplateInput, profile objects.APIKeyProfile) (*ent.APIKeyProfileTemplate, error) {
-	return r.apiKeyProfileTemplateService.CreateTemplate(ctx, input, &profile)
+func (r *mutationResolver) CreateAPIKeyProfileTemplate(ctx context.Context, input objects.CreateProfileTemplateInput, profile objects.APIKeyProfile) (*ent.APIKeyProfileTemplate, error) {
+	in := ent.CreateAPIKeyProfileTemplateInput{Name: input.Name, Description: input.Description}
+	if id := input.ProjectID; id != nil {
+		if id.Type != ent.TypeProject || id.ID <= 0 {
+			return nil, fmt.Errorf("expected a valid project ID")
+		}
+		in.ProjectID = &id.ID
+	}
+	return r.apiKeyProfileTemplateService.CreateTemplate(ctx, in, &profile)
 }
 
 // UpdateAPIKeyProfileTemplate is the resolver for the updateApiKeyProfileTemplate field.
-func (r *mutationResolver) UpdateAPIKeyProfileTemplate(ctx context.Context, id objects.GUID, input ent.UpdateAPIKeyProfileTemplateInput, profile *objects.APIKeyProfile) (*ent.APIKeyProfileTemplate, error) {
-	return r.apiKeyProfileTemplateService.UpdateTemplate(ctx, id.ID, input, profile)
+func (r *mutationResolver) UpdateAPIKeyProfileTemplate(ctx context.Context, id objects.GUID, input objects.UpdateProfileTemplateInput, profile *objects.APIKeyProfile) (*ent.APIKeyProfileTemplate, error) {
+	in := ent.UpdateAPIKeyProfileTemplateInput{Name: input.Name, Description: input.Description}
+	if input.ScopeChange == nil || !*input.ScopeChange {
+		if input.ScopeProjectID != nil {
+			return nil, fmt.Errorf("scopeChange is required to change template scope")
+		}
+		return r.apiKeyProfileTemplateService.UpdateTemplate(ctx, id.ID, in, profile)
+	}
+	var projectID *int
+	if target := input.ScopeProjectID; target != nil {
+		if target.Type != ent.TypeProject || target.ID <= 0 {
+			return nil, fmt.Errorf("expected a valid project ID")
+		}
+		projectID = &target.ID
+	}
+	return r.apiKeyProfileTemplateService.UpdateTemplateScope(ctx, id.ID, in, profile, true, projectID)
 }
 
 // DeleteAPIKeyProfileTemplate is the resolver for the deleteApiKeyProfileTemplate field.

@@ -1,3 +1,8 @@
+extend input UpdateAPIKeyProfileTemplateInput {
+  scopeChange: Boolean
+  scopeProjectID: ID
+}
+
 scalar JSONRawMessage
 scalar JSONRawMessageInput
 scalar Decimal

@@ -128,9 +128,9 @@ type APIKeyProfileTemplate implements Node {
   """
   Project ID, set via project edge
   """
-  projectID: ID!
+  projectID: ID
   profile: APIKeyProfile
-  project: Project!
+  project: Project
 }
 """
 A connection to a list of items.
@@ -262,6 +262,8 @@ input APIKeyProfileTemplateWhereInput {
   projectIDNEQ: ID
   projectIDIn: [ID!]
   projectIDNotIn: [ID!]
+  projectIDIsNil: Boolean
+  projectIDNotNil: Boolean
   """
   project edge predicates
   """
@@ -1594,7 +1596,7 @@ input CreateAPIKeyProfileTemplateInput {
   Template description
   """
   description: String
-  projectID: ID!
+  projectID: ID
 }
 """
 CreateChannelInput is used for create Channel object.

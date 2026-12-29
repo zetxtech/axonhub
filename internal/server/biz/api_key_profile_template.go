@@ -5,15 +5,19 @@ import (
 	"fmt"
 	"reflect"
 
+	"entgo.io/ent/dialect"
+	"entgo.io/ent/dialect/sql"
 	"github.com/samber/lo"
 	"go.uber.org/fx"
 
+	"github.com/looplj/axonhub/internal/authz"
 	"github.com/looplj/axonhub/internal/contexts"
 	"github.com/looplj/axonhub/internal/ent"
 	"github.com/looplj/axonhub/internal/ent/apikey"
 	"github.com/looplj/axonhub/internal/ent/apikeyprofiletemplate"
 	"github.com/looplj/axonhub/internal/objects"
 	"github.com/looplj/axonhub/internal/pkg/xerrors"
+	"github.com/looplj/axonhub/internal/scopes"
 )
 
 type APIKeyProfileTemplateServiceParams struct {
@@ -78,11 +82,8 @@ func (s *APIKeyProfileTemplateService) GetTemplate(ctx context.Context, id int) 
 // GetForRead loads a template by id or name for read-only access. Exactly one
 // of id or name must be non-nil.
 //
-// Like APIKeyService.GetForRead, it goes through the context-bound ent client
-// so the APIKeyProfileTemplate privacy policy runs: an API key principal must
-// hold read_api_keys and is filtered to templates inside its own project, where
-// names are unique (DB index on project_id+name) — so a name identifies at most
-// one template and foreign templates surface as NotFound.
+// The caller can resolve a template in its own project or a global template.
+// A project-local name takes precedence over a matching global name.
 func (s *APIKeyProfileTemplateService) GetForRead(ctx context.Context, id *int, name *string) (*ent.APIKeyProfileTemplate, error) {
 	if (id == nil) == (name == nil) {
 		return nil, fmt.Errorf("exactly one of template id or name must be provided")
@@ -96,6 +97,17 @@ func (s *APIKeyProfileTemplateService) GetForRead(ctx context.Context, id *int, 
 		q = q.Where(apikeyprofiletemplate.IDEQ(*id))
 	case name != nil:
 		q = q.Where(apikeyprofiletemplate.NameEQ(*name))
+		projectID, hasProject := contexts.GetProjectID(ctx)
+		if key, ok := contexts.GetAPIKey(ctx); ok && key != nil {
+			projectID, hasProject = key.ProjectID, true
+		}
+		if hasProject && projectID > 0 {
+			local, err := q.Clone().Where(apikeyprofiletemplate.ProjectIDEQ(projectID)).Only(ctx)
+			if err == nil || !ent.IsNotFound(err) {
+				return local, err
+			}
+			q = q.Where(apikeyprofiletemplate.ProjectIDIsNil())
+		}
 	}
 
 	template, err := q.Only(ctx)
@@ -109,9 +121,15 @@ func (s *APIKeyProfileTemplateService) GetForRead(ctx context.Context, id *int, 
 func (s *APIKeyProfileTemplateService) ListTemplates(ctx context.Context, projectID int) ([]*ent.APIKeyProfileTemplate, error) {
 	client := s.entFromContext(ctx)
 
-	templates, err := client.APIKeyProfileTemplate.Query().
-		Where(apikeyprofiletemplate.ProjectIDEQ(projectID)).
-		All(ctx)
+	q := client.APIKeyProfileTemplate.Query()
+	if projectID > 0 {
+		q.Where(apikeyprofiletemplate.Or(
+			apikeyprofiletemplate.ProjectIDIsNil(), apikeyprofiletemplate.ProjectIDEQ(projectID),
+		))
+	} else {
+		q.Where(apikeyprofiletemplate.ProjectIDIsNil())
+	}
+	templates, err := q.All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list templates: %w", err)
 	}
@@ -120,16 +138,55 @@ func (s *APIKeyProfileTemplateService) ListTemplates(ctx context.Context, projec
 }
 
 func (s *APIKeyProfileTemplateService) UpdateTemplate(ctx context.Context, id int, input ent.UpdateAPIKeyProfileTemplateInput, profile *objects.APIKeyProfile) (*ent.APIKeyProfileTemplate, error) {
+	return s.UpdateTemplateScope(ctx, id, input, profile, false, nil)
+}
+
+// lockedTemplate serializes scope conversion with template loading and
+// publishing. SQLite serializes writes without row-lock syntax.
+func (s *APIKeyProfileTemplateService) lockedTemplate(ctx context.Context, id int) (*ent.APIKeyProfileTemplate, error) {
+	client := s.entFromContext(ctx)
+	q := client.APIKeyProfileTemplate.Query().Where(apikeyprofiletemplate.IDEQ(id))
+	if client.Driver().Dialect() != dialect.SQLite {
+		q.Modify(func(s *sql.Selector) { s.ForUpdate() })
+	}
+	return q.Only(ctx)
+}
+
+func (s *APIKeyProfileTemplateService) UpdateTemplateScope(ctx context.Context, id int, input ent.UpdateAPIKeyProfileTemplateInput, profile *objects.APIKeyProfile, scopeChange bool, scopeProjectID *int) (*ent.APIKeyProfileTemplate, error) {
 	var template *ent.APIKeyProfileTemplate
 	err := s.RunInTransaction(ctx, func(ctx context.Context) error {
 		client := s.entFromContext(ctx)
-		existing, getErr := client.APIKeyProfileTemplate.Get(ctx, id)
+		existing, getErr := s.lockedTemplate(ctx, id)
 		if getErr != nil {
 			return fmt.Errorf("failed to get template: %w", getErr)
 		}
 
 		update := client.APIKeyProfileTemplate.UpdateOneID(id).
 			SetInput(input)
+
+		if scopeChange {
+			target := lo.FromPtr(scopeProjectID)
+			if scopeProjectID != nil && target <= 0 {
+				return fmt.Errorf("A valid target project is required for a project template.")
+			}
+			if existing.ProjectID > 0 && target > 0 && existing.ProjectID != target {
+				return fmt.Errorf("A project template cannot be moved directly to a different project.")
+			}
+			if !scopes.CanManageAPIKeyProfileTemplate(ctx, existing.ProjectID) ||
+				!scopes.CanManageAPIKeyProfileTemplate(ctx, target) {
+				return fmt.Errorf("Changing the template level requires write permission for both the current and target scopes.")
+			}
+			if existing.ProjectID != target {
+				if target == 0 {
+					update.Mutation().ClearProjectID()
+				} else {
+					if err := s.checkGlobalTemplateDowngrade(ctx, existing, target); err != nil {
+						return err
+					}
+					update.Mutation().SetProjectID(target)
+				}
+			}
+		}
 
 		publishedProfile := profile
 		if publishedProfile == nil && input.Name != nil {
@@ -154,10 +211,12 @@ func (s *APIKeyProfileTemplateService) UpdateTemplate(ctx context.Context, id in
 		var saveErr error
 		template, saveErr = update.Save(ctx)
 		if saveErr != nil {
-			// The unique index on (project_id, name, deleted_at) is the source of
-			// truth for name uniqueness; map it to a friendly error.
 			if ent.IsConstraintError(saveErr) {
-				return xerrors.DuplicateNameError("Template", lo.FromPtr(input.Name))
+				name := existing.Name
+				if input.Name != nil {
+					name = *input.Name
+				}
+				return xerrors.DuplicateNameError("Template", name)
 			}
 
 			return fmt.Errorf("failed to update template: %w", saveErr)
@@ -184,13 +243,9 @@ func (s *APIKeyProfileTemplateService) DeleteTemplate(ctx context.Context, id in
 		client := s.entFromContext(ctx)
 
 		var getErr error
-		template, getErr = client.APIKeyProfileTemplate.Get(ctx, id)
+		template, getErr = s.lockedTemplate(ctx, id)
 		if getErr != nil {
 			return fmt.Errorf("failed to get template for deletion: %w", getErr)
-		}
-
-		if detachErr := s.detachLinkedProfiles(ctx, template); detachErr != nil {
-			return detachErr
 		}
 
 		getErr = client.APIKeyProfileTemplate.DeleteOneID(id).Exec(ctx)
@@ -198,7 +253,7 @@ func (s *APIKeyProfileTemplateService) DeleteTemplate(ctx context.Context, id in
 			return fmt.Errorf("failed to delete template: %w", getErr)
 		}
 
-		return nil
+		return s.detachLinkedProfiles(ctx, template)
 	})
 	if err != nil {
 		return nil, err
@@ -212,7 +267,7 @@ func (s *APIKeyProfileTemplateService) LoadTemplate(ctx context.Context, templat
 	err := s.RunInTransaction(ctx, func(ctx context.Context) error {
 		client := s.entFromContext(ctx)
 
-		template, err := client.APIKeyProfileTemplate.Get(ctx, templateID)
+		template, err := s.lockedTemplate(ctx, templateID)
 		if err != nil {
 			return fmt.Errorf("failed to get template: %w", err)
 		}
@@ -222,7 +277,7 @@ func (s *APIKeyProfileTemplateService) LoadTemplate(ctx context.Context, templat
 			return fmt.Errorf("failed to get API key: %w", getErr)
 		}
 
-		if template.ProjectID != apiKey.ProjectID {
+		if template.ProjectID != 0 && template.ProjectID != apiKey.ProjectID {
 			return fmt.Errorf("template and API key must belong to the same project")
 		}
 
@@ -276,15 +331,21 @@ func (s *APIKeyProfileTemplateService) LoadTemplate(ctx context.Context, templat
 	return updatedKey, nil
 }
 
-// CountLinkedProfiles returns how many API key profiles currently follow a
-// template. API key profiles are embedded JSON, so the count is intentionally
-// computed from the project's keys instead of introducing a second source of
-// truth.
+// CountLinkedProfiles returns an aggregate over the caller's visible projects.
+// Site-wide API key administrators may see the complete global aggregate.
 func (s *APIKeyProfileTemplateService) CountLinkedProfiles(ctx context.Context, template *ent.APIKeyProfileTemplate) (int, error) {
 	client := s.entFromContext(ctx)
-	keys, err := client.APIKey.Query().
-		Where(apikey.ProjectIDEQ(template.ProjectID)).
-		All(ctx)
+	q := client.APIKey.Query().Select(apikey.FieldID, apikey.FieldProfiles)
+	if scopes.UserHasScope(ctx, scopes.ScopeReadAPIKeys) {
+		ctx = authz.WithScopeDecision(ctx, scopes.ScopeReadAPIKeys)
+	} else if template.ProjectID == 0 && scopes.UserHasScope(ctx, scopes.ScopeWriteAPIKeys) {
+		ctx = authz.WithScopeDecision(ctx, scopes.ScopeWriteAPIKeys)
+	}
+
+	if template.ProjectID > 0 {
+		q.Where(apikey.ProjectIDEQ(template.ProjectID))
+	}
+	keys, err := q.All(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list API keys linked to template: %w", err)
 	}
@@ -296,7 +357,8 @@ func (s *APIKeyProfileTemplateService) CountLinkedProfiles(ctx context.Context, 
 		}
 		for i := range key.Profiles.Profiles {
 			profile := &key.Profiles.Profiles[i]
-			if (profile.TemplateID != nil && *profile.TemplateID == template.ID) || isLegacyTemplateMatch(profile, template) {
+			if (profile.TemplateID != nil && *profile.TemplateID == template.ID) ||
+				(template.ProjectID > 0 && isLegacyTemplateMatch(profile, template)) {
 				count++
 			}
 		}
@@ -305,11 +367,49 @@ func (s *APIKeyProfileTemplateService) CountLinkedProfiles(ctx context.Context, 
 	return count, nil
 }
 
+// checkGlobalTemplateDowngrade is called while the global template is locked
+// and the caller has both management grants. It checks every other project for
+// explicit links; unrelated profiles cannot prevent conversion.
+func (s *APIKeyProfileTemplateService) checkGlobalTemplateDowngrade(ctx context.Context, template *ent.APIKeyProfileTemplate, targetProjectID int) error {
+	client := s.entFromContext(ctx)
+	ctx = authz.WithScopeDecision(ctx, scopes.ScopeWriteAPIKeys)
+	keys, err := client.APIKey.Query().
+		Where(apikey.ProjectIDNEQ(targetProjectID)).
+		Select(apikey.FieldID, apikey.FieldProfiles).
+		All(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to check template links: %w", err)
+	}
+	for _, key := range keys {
+		if key.Profiles == nil {
+			continue
+		}
+		for _, profile := range key.Profiles.Profiles {
+			if profile.TemplateID != nil && *profile.TemplateID == template.ID {
+				return fmt.Errorf("This global template is linked to API key profiles in other projects. Unlink those profiles before changing its level.")
+			}
+		}
+	}
+	return nil
+}
+
+// linkedKeyQuery is used only after a template mutation has passed its own
+// scope privacy rule. A global template reaches all projects, while
+// a project template remains isolated regardless of the caller's wider grants.
+func (s *APIKeyProfileTemplateService) linkedKeyQuery(ctx context.Context, template *ent.APIKeyProfileTemplate) *ent.APIKeySelect {
+	q := s.entFromContext(ctx).APIKey.Query().Select(apikey.FieldID, apikey.FieldProfiles)
+	if template.ProjectID > 0 {
+		q.Where(apikey.ProjectIDEQ(template.ProjectID))
+	}
+	return q
+}
+
 func (s *APIKeyProfileTemplateService) syncLinkedProfiles(ctx context.Context, previousTemplate, template *ent.APIKeyProfileTemplate, publishedProfile *objects.APIKeyProfile) error {
 	client := s.entFromContext(ctx)
-	keys, err := client.APIKey.Query().
-		Where(apikey.ProjectIDEQ(template.ProjectID)).
-		All(ctx)
+	// The authorized publish updates only profiles linked to this template. The
+	// access decision permits internal propagation to linked keys across projects.
+	ctx = authz.WithScopeDecision(ctx, scopes.ScopeWriteAPIKeys)
+	keys, err := s.linkedKeyQuery(ctx, template).All(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to list API keys linked to template: %w", err)
 	}
@@ -323,7 +423,8 @@ func (s *APIKeyProfileTemplateService) syncLinkedProfiles(ctx context.Context, p
 		for i := range key.Profiles.Profiles {
 			current := &key.Profiles.Profiles[i]
 			isLinked := current.TemplateID != nil && *current.TemplateID == template.ID
-			if !isLinked && !isLegacyTemplateMatch(current, previousTemplate) {
+			sameProject := template.ProjectID > 0 && template.ProjectID == previousTemplate.ProjectID
+			if !isLinked && !(sameProject && isLegacyTemplateMatch(current, previousTemplate)) {
 				continue
 			}
 
@@ -374,9 +475,8 @@ func isLegacyTemplateMatch(profile *objects.APIKeyProfile, template *ent.APIKeyP
 
 func (s *APIKeyProfileTemplateService) detachLinkedProfiles(ctx context.Context, template *ent.APIKeyProfileTemplate) error {
 	client := s.entFromContext(ctx)
-	keys, err := client.APIKey.Query().
-		Where(apikey.ProjectIDEQ(template.ProjectID)).
-		All(ctx)
+	ctx = authz.WithScopeDecision(ctx, scopes.ScopeWriteAPIKeys)
+	keys, err := s.linkedKeyQuery(ctx, template).All(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to list API keys linked to template: %w", err)
 	}

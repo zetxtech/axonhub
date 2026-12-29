@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/looplj/axonhub/internal/ent/apikeyprofiletemplate"
 	"github.com/looplj/axonhub/internal/ent/predicate"
+	"github.com/looplj/axonhub/internal/ent/project"
 	"github.com/looplj/axonhub/internal/objects"
 )
 
@@ -85,6 +86,26 @@ func (_u *APIKeyProfileTemplateUpdate) SetNillableDescription(v *string) *APIKey
 	return _u
 }
 
+// SetProjectID sets the "project_id" field.
+func (_u *APIKeyProfileTemplateUpdate) SetProjectID(v int) *APIKeyProfileTemplateUpdate {
+	_u.mutation.SetProjectID(v)
+	return _u
+}
+
+// SetNillableProjectID sets the "project_id" field if the given value is not nil.
+func (_u *APIKeyProfileTemplateUpdate) SetNillableProjectID(v *int) *APIKeyProfileTemplateUpdate {
+	if v != nil {
+		_u.SetProjectID(*v)
+	}
+	return _u
+}
+
+// ClearProjectID clears the value of the "project_id" field.
+func (_u *APIKeyProfileTemplateUpdate) ClearProjectID() *APIKeyProfileTemplateUpdate {
+	_u.mutation.ClearProjectID()
+	return _u
+}
+
 // SetProfile sets the "profile" field.
 func (_u *APIKeyProfileTemplateUpdate) SetProfile(v *objects.APIKeyProfile) *APIKeyProfileTemplateUpdate {
 	_u.mutation.SetProfile(v)
@@ -97,9 +118,20 @@ func (_u *APIKeyProfileTemplateUpdate) ClearProfile() *APIKeyProfileTemplateUpda
 	return _u
 }
 
+// SetProject sets the "project" edge to the Project entity.
+func (_u *APIKeyProfileTemplateUpdate) SetProject(v *Project) *APIKeyProfileTemplateUpdate {
+	return _u.SetProjectID(v.ID)
+}
+
 // Mutation returns the APIKeyProfileTemplateMutation object of the builder.
 func (_u *APIKeyProfileTemplateUpdate) Mutation() *APIKeyProfileTemplateMutation {
 	return _u.mutation
+}
+
+// ClearProject clears the "project" edge to the Project entity.
+func (_u *APIKeyProfileTemplateUpdate) ClearProject() *APIKeyProfileTemplateUpdate {
+	_u.mutation.ClearProject()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -144,14 +176,6 @@ func (_u *APIKeyProfileTemplateUpdate) defaults() error {
 	return nil
 }
 
-// check runs all checks and user-defined validators on the builder.
-func (_u *APIKeyProfileTemplateUpdate) check() error {
-	if _u.mutation.ProjectCleared() && len(_u.mutation.ProjectIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "APIKeyProfileTemplate.project"`)
-	}
-	return nil
-}
-
 // Modify adds a statement modifier for attaching custom logic to the UPDATE statement.
 func (_u *APIKeyProfileTemplateUpdate) Modify(modifiers ...func(u *sql.UpdateBuilder)) *APIKeyProfileTemplateUpdate {
 	_u.modifiers = append(_u.modifiers, modifiers...)
@@ -159,9 +183,6 @@ func (_u *APIKeyProfileTemplateUpdate) Modify(modifiers ...func(u *sql.UpdateBui
 }
 
 func (_u *APIKeyProfileTemplateUpdate) sqlSave(ctx context.Context) (_node int, err error) {
-	if err := _u.check(); err != nil {
-		return _node, err
-	}
 	_spec := sqlgraph.NewUpdateSpec(apikeyprofiletemplate.Table, apikeyprofiletemplate.Columns, sqlgraph.NewFieldSpec(apikeyprofiletemplate.FieldID, field.TypeInt))
 	if ps := _u.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
@@ -190,6 +211,35 @@ func (_u *APIKeyProfileTemplateUpdate) sqlSave(ctx context.Context) (_node int, 
 	}
 	if _u.mutation.ProfileCleared() {
 		_spec.ClearField(apikeyprofiletemplate.FieldProfile, field.TypeJSON)
+	}
+	if _u.mutation.ProjectCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   apikeyprofiletemplate.ProjectTable,
+			Columns: []string{apikeyprofiletemplate.ProjectColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(project.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ProjectIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   apikeyprofiletemplate.ProjectTable,
+			Columns: []string{apikeyprofiletemplate.ProjectColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(project.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -268,6 +318,26 @@ func (_u *APIKeyProfileTemplateUpdateOne) SetNillableDescription(v *string) *API
 	return _u
 }
 
+// SetProjectID sets the "project_id" field.
+func (_u *APIKeyProfileTemplateUpdateOne) SetProjectID(v int) *APIKeyProfileTemplateUpdateOne {
+	_u.mutation.SetProjectID(v)
+	return _u
+}
+
+// SetNillableProjectID sets the "project_id" field if the given value is not nil.
+func (_u *APIKeyProfileTemplateUpdateOne) SetNillableProjectID(v *int) *APIKeyProfileTemplateUpdateOne {
+	if v != nil {
+		_u.SetProjectID(*v)
+	}
+	return _u
+}
+
+// ClearProjectID clears the value of the "project_id" field.
+func (_u *APIKeyProfileTemplateUpdateOne) ClearProjectID() *APIKeyProfileTemplateUpdateOne {
+	_u.mutation.ClearProjectID()
+	return _u
+}
+
 // SetProfile sets the "profile" field.
 func (_u *APIKeyProfileTemplateUpdateOne) SetProfile(v *objects.APIKeyProfile) *APIKeyProfileTemplateUpdateOne {
 	_u.mutation.SetProfile(v)
@@ -280,9 +350,20 @@ func (_u *APIKeyProfileTemplateUpdateOne) ClearProfile() *APIKeyProfileTemplateU
 	return _u
 }
 
+// SetProject sets the "project" edge to the Project entity.
+func (_u *APIKeyProfileTemplateUpdateOne) SetProject(v *Project) *APIKeyProfileTemplateUpdateOne {
+	return _u.SetProjectID(v.ID)
+}
+
 // Mutation returns the APIKeyProfileTemplateMutation object of the builder.
 func (_u *APIKeyProfileTemplateUpdateOne) Mutation() *APIKeyProfileTemplateMutation {
 	return _u.mutation
+}
+
+// ClearProject clears the "project" edge to the Project entity.
+func (_u *APIKeyProfileTemplateUpdateOne) ClearProject() *APIKeyProfileTemplateUpdateOne {
+	_u.mutation.ClearProject()
+	return _u
 }
 
 // Where appends a list predicates to the APIKeyProfileTemplateUpdate builder.
@@ -340,14 +421,6 @@ func (_u *APIKeyProfileTemplateUpdateOne) defaults() error {
 	return nil
 }
 
-// check runs all checks and user-defined validators on the builder.
-func (_u *APIKeyProfileTemplateUpdateOne) check() error {
-	if _u.mutation.ProjectCleared() && len(_u.mutation.ProjectIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "APIKeyProfileTemplate.project"`)
-	}
-	return nil
-}
-
 // Modify adds a statement modifier for attaching custom logic to the UPDATE statement.
 func (_u *APIKeyProfileTemplateUpdateOne) Modify(modifiers ...func(u *sql.UpdateBuilder)) *APIKeyProfileTemplateUpdateOne {
 	_u.modifiers = append(_u.modifiers, modifiers...)
@@ -355,9 +428,6 @@ func (_u *APIKeyProfileTemplateUpdateOne) Modify(modifiers ...func(u *sql.Update
 }
 
 func (_u *APIKeyProfileTemplateUpdateOne) sqlSave(ctx context.Context) (_node *APIKeyProfileTemplate, err error) {
-	if err := _u.check(); err != nil {
-		return _node, err
-	}
 	_spec := sqlgraph.NewUpdateSpec(apikeyprofiletemplate.Table, apikeyprofiletemplate.Columns, sqlgraph.NewFieldSpec(apikeyprofiletemplate.FieldID, field.TypeInt))
 	id, ok := _u.mutation.ID()
 	if !ok {
@@ -403,6 +473,35 @@ func (_u *APIKeyProfileTemplateUpdateOne) sqlSave(ctx context.Context) (_node *A
 	}
 	if _u.mutation.ProfileCleared() {
 		_spec.ClearField(apikeyprofiletemplate.FieldProfile, field.TypeJSON)
+	}
+	if _u.mutation.ProjectCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   apikeyprofiletemplate.ProjectTable,
+			Columns: []string{apikeyprofiletemplate.ProjectColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(project.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ProjectIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   apikeyprofiletemplate.ProjectTable,
+			Columns: []string{apikeyprofiletemplate.ProjectColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(project.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &APIKeyProfileTemplate{config: _u.config}

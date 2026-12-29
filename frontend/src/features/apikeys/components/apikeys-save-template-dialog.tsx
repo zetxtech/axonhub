@@ -21,6 +21,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useApiKeyProfileTemplates, useCreateApiKeyProfileTemplate, useUpdateApiKeyProfileTemplate } from '../data/apikeys';
 import type { ApiKeyProfile } from '../data/schema';
+import { useTemplatePermissions, type TemplateScope } from '../data/template-scope';
+import { TemplateScopeSelect } from './apikeys-template-scope-select';
 
 interface ApiKeySaveTemplateDialogProps {
   open: boolean;
@@ -41,7 +43,11 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
   const { t } = useTranslation();
   const createTemplate = useCreateApiKeyProfileTemplate();
   const updateTemplate = useUpdateApiKeyProfileTemplate();
-  const { data: existingTemplates } = useApiKeyProfileTemplates(projectID);
+  const { canWriteGlobal, canWriteProject } = useTemplatePermissions();
+  const [scope, setScope] = useState<TemplateScope>(() => canWriteProject(projectID) ? 'project' : 'global');
+  const targetProjectID = scope === 'global' ? null : projectID;
+  const canSubmit = scope === 'global' ? canWriteGlobal : canWriteProject(projectID);
+  const { data: existingTemplates } = useApiKeyProfileTemplates(targetProjectID, { enabled: open && canSubmit });
   const [overwriteValues, setOverwriteValues] = useState<FormValues | null>(null);
 
   const formSchema = useMemo(() => formSchemaFactory(t), [t]);
@@ -56,8 +62,8 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
 
   const templateName = form.watch('name');
   const matchingTemplate = useMemo(
-    () => existingTemplates?.find((template) => template.name.trim().toLowerCase() === templateName?.trim().toLowerCase()),
-    [existingTemplates, templateName]
+    () => existingTemplates?.find((template) => template.projectID === targetProjectID && template.name.trim().toLowerCase() === templateName?.trim().toLowerCase()),
+    [existingTemplates, targetProjectID, templateName]
   );
 
   useEffect(() => {
@@ -80,7 +86,7 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
     await createTemplate.mutateAsync({
       name: values.name.trim(),
       description: values.description || '',
-      projectID,
+      projectID: targetProjectID,
       profile: profileData,
     });
     toast.success(t('apikeys.templates.successMessage'));
@@ -93,6 +99,7 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
     try {
       await updateTemplate.mutateAsync({
         id: matchingTemplate.id,
+        projectID: matchingTemplate.projectID,
         input: {
           name: overwriteValues.name.trim(),
           description: overwriteValues.description || '',
@@ -111,6 +118,7 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
   };
 
   const handleSubmit = async (values: FormValues) => {
+    if (!canSubmit) return;
     if (matchingTemplate) {
       setOverwriteValues(values);
       return;
@@ -136,6 +144,7 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmit)} className='space-y-4'>
+              <TemplateScopeSelect scope={scope} onChange={setScope} canWriteGlobal={canWriteGlobal} canWriteProject={canWriteProject(projectID)} disabled={isSubmitting} />
               <FormField
                 control={form.control}
                 name='name'
@@ -171,7 +180,7 @@ export function ApiKeySaveTemplateDialog({ open, onOpenChange, profileData, proj
                 <Button type='button' variant='outline' onClick={() => onOpenChange(false)} disabled={isSubmitting}>
                   {t('common.buttons.cancel')}
                 </Button>
-                <Button type='submit' variant={matchingTemplate ? 'destructive' : 'default'} disabled={isSubmitting}>
+                <Button type='submit' variant={matchingTemplate ? 'destructive' : 'default'} disabled={isSubmitting || !canSubmit}>
                   {isSubmitting
                     ? t('common.buttons.saving')
                     : matchingTemplate

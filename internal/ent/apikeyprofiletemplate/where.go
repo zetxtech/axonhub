@@ -355,6 +355,16 @@ func ProjectIDNotIn(vs ...int) predicate.APIKeyProfileTemplate {
 	return predicate.APIKeyProfileTemplate(sql.FieldNotIn(FieldProjectID, vs...))
 }
 
+// ProjectIDIsNil applies the IsNil predicate on the "project_id" field.
+func ProjectIDIsNil() predicate.APIKeyProfileTemplate {
+	return predicate.APIKeyProfileTemplate(sql.FieldIsNull(FieldProjectID))
+}
+
+// ProjectIDNotNil applies the NotNil predicate on the "project_id" field.
+func ProjectIDNotNil() predicate.APIKeyProfileTemplate {
+	return predicate.APIKeyProfileTemplate(sql.FieldNotNull(FieldProjectID))
+}
+
 // ProfileIsNil applies the IsNil predicate on the "profile" field.
 func ProfileIsNil() predicate.APIKeyProfileTemplate {
 	return predicate.APIKeyProfileTemplate(sql.FieldIsNull(FieldProfile))

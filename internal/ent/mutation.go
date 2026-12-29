@@ -1698,9 +1698,22 @@ func (m *APIKeyProfileTemplateMutation) OldProjectID(ctx context.Context) (v int
 	return oldValue.ProjectID, nil
 }
 
+// ClearProjectID clears the value of the "project_id" field.
+func (m *APIKeyProfileTemplateMutation) ClearProjectID() {
+	m.project = nil
+	m.clearedFields[apikeyprofiletemplate.FieldProjectID] = struct{}{}
+}
+
+// ProjectIDCleared returns if the "project_id" field was cleared in this mutation.
+func (m *APIKeyProfileTemplateMutation) ProjectIDCleared() bool {
+	_, ok := m.clearedFields[apikeyprofiletemplate.FieldProjectID]
+	return ok
+}
+
 // ResetProjectID resets all changes to the "project_id" field.
 func (m *APIKeyProfileTemplateMutation) ResetProjectID() {
 	m.project = nil
+	delete(m.clearedFields, apikeyprofiletemplate.FieldProjectID)
 }
 
 // SetProfile sets the "profile" field.
@@ -1760,7 +1773,7 @@ func (m *APIKeyProfileTemplateMutation) ClearProject() {
 
 // ProjectCleared reports if the "project" edge to the Project entity was cleared.
 func (m *APIKeyProfileTemplateMutation) ProjectCleared() bool {
-	return m.clearedproject
+	return m.ProjectIDCleared() || m.clearedproject
 }
 
 // ProjectIDs returns the "project" edge IDs in the mutation.
@@ -1983,6 +1996,9 @@ func (m *APIKeyProfileTemplateMutation) AddField(name string, value ent.Value) e
 // mutation.
 func (m *APIKeyProfileTemplateMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(apikeyprofiletemplate.FieldProjectID) {
+		fields = append(fields, apikeyprofiletemplate.FieldProjectID)
+	}
 	if m.FieldCleared(apikeyprofiletemplate.FieldProfile) {
 		fields = append(fields, apikeyprofiletemplate.FieldProfile)
 	}
@@ -2000,6 +2016,9 @@ func (m *APIKeyProfileTemplateMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *APIKeyProfileTemplateMutation) ClearField(name string) error {
 	switch name {
+	case apikeyprofiletemplate.FieldProjectID:
+		m.ClearProjectID()
+		return nil
 	case apikeyprofiletemplate.FieldProfile:
 		m.ClearProfile()
 		return nil

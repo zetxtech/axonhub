@@ -65,6 +65,9 @@ func (r *aPIKeyProfileTemplateResolver) ID(ctx context.Context, obj *ent.APIKeyP
 
 // ProjectID is the resolver for the projectID field.
 func (r *aPIKeyProfileTemplateResolver) ProjectID(ctx context.Context, obj *ent.APIKeyProfileTemplate) (*objects.GUID, error) {
+	if obj.ProjectID == 0 {
+		return nil, nil
+	}
 	return &objects.GUID{
 		Type: ent.TypeProject,
 		ID:   obj.ProjectID,
