@@ -28,7 +28,7 @@ import { TokensByModelChart } from './components/tokens-by-model-chart';
 import { TokensByProjectChart } from './components/tokens-by-project-chart';
 import { TokensByUserChart } from './components/tokens-by-user-chart';
 import { TotalRequestsCard } from './components/total-requests-card';
-import { useDashboardStats } from './data/dashboard';
+import { useDashboardRequestStats } from './data/dashboard';
 
 interface CollapsibleSectionProps {
   title: string;
@@ -119,18 +119,19 @@ function CollapsibleSection({ title, icon, children, storageKey, defaultOpen = f
 
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const { isLoading, error } = useDashboardStats();
+  const { isLoading, error } = useDashboardRequestStats();
   const { isProjectOwner } = useRoutePermissions();
   const [modelTotalRequests, setModelTotalRequests] = useState(0);
   const [channelTotalRequests, setChannelTotalRequests] = useState(0);
 
-  const [channelTimePeriod, setChannelTimePeriod] = useState<TimePeriod>('allTime');
-  const [channelTokensTimePeriod, setChannelTokensTimePeriod] = useState<TimePeriod>('allTime');
-  const [modelTimePeriod, setModelTimePeriod] = useState<TimePeriod>('allTime');
-  const [modelTokensTimePeriod, setModelTokensTimePeriod] = useState<TimePeriod>('allTime');
-  const [apiKeyTimePeriod, setApiKeyTimePeriod] = useState<TimePeriod>('allTime');
-  const [apiKeyTokensTimePeriod, setApiKeyTokensTimePeriod] = useState<TimePeriod>('allTime');
-  const [userTokensTimePeriod, setUserTokensTimePeriod] = useState<TimePeriod>('day');
+  const [channelSuccessTimePeriod, setChannelSuccessTimePeriod] = useState<TimePeriod>('month');
+  const [channelTimePeriod, setChannelTimePeriod] = useState<TimePeriod>('month');
+  const [channelTokensTimePeriod, setChannelTokensTimePeriod] = useState<TimePeriod>('month');
+  const [modelTimePeriod, setModelTimePeriod] = useState<TimePeriod>('month');
+  const [modelTokensTimePeriod, setModelTokensTimePeriod] = useState<TimePeriod>('month');
+  const [apiKeyTimePeriod, setApiKeyTimePeriod] = useState<TimePeriod>('month');
+  const [apiKeyTokensTimePeriod, setApiKeyTokensTimePeriod] = useState<TimePeriod>('month');
+  const [userTokensTimePeriod, setUserTokensTimePeriod] = useState<TimePeriod>('month');
   const [projectRequestsTimePeriod, setProjectRequestsTimePeriod] = useState<TimePeriod>('month');
   const [projectTokensTimePeriod, setProjectTokensTimePeriod] = useState<TimePeriod>('month');
 
@@ -201,13 +202,16 @@ export default function DashboardPage() {
               <CardTitle>{t('dashboard.charts.channelSuccessRate')}</CardTitle>
               <CardDescription>{t('dashboard.charts.channelSuccessRateDescription')}</CardDescription>
               <CardAction>
-                <Link to='/dashboard/channel-success-rates' className='text-primary text-sm hover:underline'>
-                  {t('dashboard.viewAll')}
-                </Link>
+                <div className='flex flex-wrap items-center justify-end gap-2'>
+                  <TimePeriodSelector value={channelSuccessTimePeriod} onChange={setChannelSuccessTimePeriod} />
+                  <Link to='/dashboard/channel-success-rates' className='text-primary text-sm hover:underline'>
+                    {t('dashboard.viewAll')}
+                  </Link>
+                </div>
               </CardAction>
             </CardHeader>
             <CardContent>
-              <ChannelSuccessRate />
+              <ChannelSuccessRate timePeriod={channelSuccessTimePeriod} />
             </CardContent>
           </Card>
         </div>

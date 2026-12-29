@@ -7,6 +7,13 @@ type DashboardOverview {
   averageResponseTime: Float
 }
 
+type DashboardRequestOverview {
+  totalRequests: Int!
+  completedRequests: Int!
+  failedRequests: Int!
+  previousPeriodRequests: Int
+}
+
 type RequestStats {
   requestsToday: Int!
   requestsThisWeek: Int!
@@ -224,6 +231,8 @@ type UsageStatsByUser {
 
 extend type Query {
   dashboardOverview: DashboardOverview!
+  dashboardRequestOverview(timeWindow: String): DashboardRequestOverview!
+  dashboardProjectStats(timeWindow: String): [AnalyticsDimensionStat!]!
   requestStats: RequestStats!
   requestStatsByChannel(timeWindow: String): [RequestStatsByChannel!]!
   requestStatsByModel(timeWindow: String): [RequestStatsByModel!]!

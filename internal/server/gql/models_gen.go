@@ -307,6 +307,13 @@ type DashboardOverview struct {
 	AverageResponseTime *float64      `json:"averageResponseTime,omitempty"`
 }
 
+type DashboardRequestOverview struct {
+	TotalRequests          int  `json:"totalRequests"`
+	CompletedRequests      int  `json:"completedRequests"`
+	FailedRequests         int  `json:"failedRequests"`
+	PreviousPeriodRequests *int `json:"previousPeriodRequests,omitempty"`
+}
+
 type FastestChannel struct {
 	ChannelID       objects.GUID `json:"channelId"`
 	ChannelName     string       `json:"channelName"`

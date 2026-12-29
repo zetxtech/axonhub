@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/utils/format-number';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useDashboardStats } from '../data/dashboard';
+import { useDashboardRequestStats } from '../data/dashboard';
 
 export function TodayRequestsCard() {
   const { t } = useTranslation();
-  const { data: stats, isLoading, error } = useDashboardStats();
+  const { data: stats, isLoading, error } = useDashboardRequestStats();
 
   if (isLoading) {
     return (
@@ -55,13 +55,13 @@ export function TodayRequestsCard() {
       </CardHeader>
       <CardContent>
         <div className='space-y-4'>
-          <div className='mt-2 font-mono text-4xl font-bold tracking-tight'>{formatNumber(stats?.requestStats?.requestsToday || 0)}</div>
+          <div className='mt-2 font-mono text-4xl font-bold tracking-tight'>{formatNumber(stats?.requestsToday || 0)}</div>
           <div className='border-primary-foreground/10 text-primary-foreground/70 mt-4 flex justify-between border-t pt-3 text-xs'>
             <span>
-              {t('dashboard.stats.thisWeek')}: {formatNumber(stats?.requestStats?.requestsThisWeek || 0)}
+              {t('dashboard.stats.thisWeek')}: {formatNumber(stats?.requestsThisWeek || 0)}
             </span>
             <span>
-              {t('dashboard.stats.thisMonth')}: {formatNumber(stats?.requestStats?.requestsThisMonth || 0)}
+              {t('dashboard.stats.thisMonth')}: {formatNumber(stats?.requestsThisMonth || 0)}
             </span>
           </div>
         </div>

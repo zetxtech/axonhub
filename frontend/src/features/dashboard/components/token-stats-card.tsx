@@ -5,12 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/utils/format-number';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TimePeriodSelector, type TimePeriod } from '@/components/time-period-selector';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useTokenStats } from '../data/dashboard';
-
-type TimeRange = 'allTime' | 'thisMonth' | 'thisWeek' | 'thisDay';
 
 function formatLastUpdated(timestamp: string | null, locale: string): string {
   if (!timestamp) return '';
@@ -72,7 +70,7 @@ function LastUpdatedInfo({ lastUpdated, locale, t }: LastUpdatedInfoProps) {
 export function TokenStatsCard() {
   const { t, i18n } = useTranslation();
   const { data: stats, isLoading, error } = useTokenStats();
-  const [timeRange, setTimeRange] = useState<TimeRange>('thisDay');
+  const [timeRange, setTimeRange] = useState<TimePeriod>('month');
 
   if (isLoading) {
     return (
@@ -116,7 +114,7 @@ export function TokenStatsCard() {
             <CardTitle className='text-sm font-medium'>{t('dashboard.cards.tokenStats')}</CardTitle>
           </div>
           <div className='flex items-center gap-1 shrink-0'>
-            <span className='bg-primary/10 text-primary dark:bg-primary/20 rounded-md px-2 py-1 text-xs'>{t('dashboard.stats.month')}</span>
+            <TimePeriodSelector value={timeRange} onChange={setTimeRange} />
           </div>
         </CardHeader>
         <CardContent>
@@ -126,7 +124,7 @@ export function TokenStatsCard() {
     );
   }
 
-  const getTokens = (range: TimeRange) => {
+  const getTokens = (range: TimePeriod) => {
     if (range === 'allTime') {
       return {
         input: stats?.totalInputTokensAllTime || 0,
@@ -134,14 +132,14 @@ export function TokenStatsCard() {
         cached: stats?.totalCachedTokensAllTime || 0,
       };
     }
-    if (range === 'thisDay') {
+    if (range === 'day') {
       return {
         input: stats?.totalInputTokensToday || 0,
         output: stats?.totalOutputTokensToday || 0,
         cached: stats?.totalCachedTokensToday || 0,
       };
     }
-    if (range === 'thisMonth') {
+    if (range === 'month') {
       return {
         input: stats?.totalInputTokensThisMonth || 0,
         output: stats?.totalOutputTokensThisMonth || 0,
@@ -175,22 +173,7 @@ export function TokenStatsCard() {
               t={t}
             />
           )}
-          <Tabs value={timeRange} onValueChange={(v) => setTimeRange(v as TimeRange)}>
-            <TabsList className='h-6 p-0.5'>
-              <TabsTrigger value='allTime' className='h-5 px-1.5 text-[10px]'>
-                {t('dashboard.stats.all')}
-              </TabsTrigger>
-              <TabsTrigger value='thisMonth' className='h-5 px-1.5 text-[10px]'>
-                {t('dashboard.stats.month')}
-              </TabsTrigger>
-              <TabsTrigger value='thisWeek' className='h-5 px-1.5 text-[10px]'>
-                {t('dashboard.stats.week')}
-              </TabsTrigger>
-              <TabsTrigger value='thisDay' className='h-5 px-1.5 text-[10px]'>
-                {t('dashboard.stats.day')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <TimePeriodSelector value={timeRange} onChange={setTimeRange} />
         </div>
       </CardHeader>
       <CardContent>

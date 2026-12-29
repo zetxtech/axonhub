@@ -66,7 +66,7 @@ const FASTEST_MODELS_QUERY = `
 `;
 
 // Query hooks
-export function useFastestChannels(timeWindow: string = 'day', limit: number = 5) {
+export function useFastestChannels(timeWindow: string = 'month', limit: number = 5) {
   return useQuery({
     queryKey: ['fastestChannels', timeWindow, limit],
     queryFn: async () => {
@@ -80,7 +80,7 @@ export function useFastestChannels(timeWindow: string = 'day', limit: number = 5
   });
 }
 
-export function useFastestModels(timeWindow: string = 'day', limit: number = 5) {
+export function useFastestModels(timeWindow: string = 'month', limit: number = 5) {
   return useQuery({
     queryKey: ['fastestModels', timeWindow, limit],
     queryFn: async () => {

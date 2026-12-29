@@ -824,6 +824,13 @@ type ComplexityRoot struct {
 		TotalRequests       func(childComplexity int) int
 	}
 
+	DashboardRequestOverview struct {
+		CompletedRequests      func(childComplexity int) int
+		FailedRequests         func(childComplexity int) int
+		PreviousPeriodRequests func(childComplexity int) int
+		TotalRequests          func(childComplexity int) int
+	}
+
 	DataStorage struct {
 		CreatedAt   func(childComplexity int) int
 		Description func(childComplexity int) int
@@ -1767,6 +1774,8 @@ type ComplexityRoot struct {
 		CountChannelsByType             func(childComplexity int, input CountChannelsByTypeInput) int
 		DailyRequestStats               func(childComplexity int) int
 		DashboardOverview               func(childComplexity int) int
+		DashboardProjectStats           func(childComplexity int, timeWindow *string) int
+		DashboardRequestOverview        func(childComplexity int, timeWindow *string) int
 		DataStorages                    func(childComplexity int, after *entgql.Cursor[int], first *int, before *entgql.Cursor[int], last *int, orderBy *ent.DataStorageOrder, where *ent.DataStorageWhereInput) int
 		DefaultDataStorageID            func(childComplexity int) int
 		FastestChannels                 func(childComplexity int, input FastestChannelsInput) int
@@ -2810,6 +2819,8 @@ type QueryResolver interface {
 	APIKeyQuotaUsages(ctx context.Context, apiKeyID objects.GUID) ([]*APIKeyProfileQuotaUsage, error)
 	ProjectQuota(ctx context.Context, id objects.GUID) (*ProjectQuotaUsage, error)
 	DashboardOverview(ctx context.Context) (*DashboardOverview, error)
+	DashboardRequestOverview(ctx context.Context, timeWindow *string) (*DashboardRequestOverview, error)
+	DashboardProjectStats(ctx context.Context, timeWindow *string) ([]*AnalyticsDimensionStat, error)
 	RequestStats(ctx context.Context) (*RequestStats, error)
 	RequestStatsByChannel(ctx context.Context, timeWindow *string) ([]*RequestStatsByChannel, error)
 	RequestStatsByModel(ctx context.Context, timeWindow *string) ([]*RequestStatsByModel, error)
@@ -5745,6 +5756,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.DashboardOverview.TotalRequests(childComplexity), true
+
+	case "DashboardRequestOverview.completedRequests":
+		if e.complexity.DashboardRequestOverview.CompletedRequests == nil {
+			break
+		}
+
+		return e.complexity.DashboardRequestOverview.CompletedRequests(childComplexity), true
+	case "DashboardRequestOverview.failedRequests":
+		if e.complexity.DashboardRequestOverview.FailedRequests == nil {
+			break
+		}
+
+		return e.complexity.DashboardRequestOverview.FailedRequests(childComplexity), true
+	case "DashboardRequestOverview.previousPeriodRequests":
+		if e.complexity.DashboardRequestOverview.PreviousPeriodRequests == nil {
+			break
+		}
+
+		return e.complexity.DashboardRequestOverview.PreviousPeriodRequests(childComplexity), true
+	case "DashboardRequestOverview.totalRequests":
+		if e.complexity.DashboardRequestOverview.TotalRequests == nil {
+			break
+		}
+
+		return e.complexity.DashboardRequestOverview.TotalRequests(childComplexity), true
 
 	case "DataStorage.createdAt":
 		if e.complexity.DataStorage.CreatedAt == nil {
@@ -10483,6 +10519,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Query.DashboardOverview(childComplexity), true
+	case "Query.dashboardProjectStats":
+		if e.complexity.Query.DashboardProjectStats == nil {
+			break
+		}
+
+		args, err := ec.field_Query_dashboardProjectStats_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.DashboardProjectStats(childComplexity, args["timeWindow"].(*string)), true
+	case "Query.dashboardRequestOverview":
+		if e.complexity.Query.DashboardRequestOverview == nil {
+			break
+		}
+
+		args, err := ec.field_Query_dashboardRequestOverview_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.DashboardRequestOverview(childComplexity, args["timeWindow"].(*string)), true
 	case "Query.dataStorages":
 		if e.complexity.Query.DataStorages == nil {
 			break
@@ -17012,6 +17070,28 @@ func (ec *executionContext) field_Query_countChannelsByType_args(ctx context.Con
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_dashboardProjectStats_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "timeWindow", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["timeWindow"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_dashboardRequestOverview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "timeWindow", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["timeWindow"] = arg0
 	return args, nil
 }
 
@@ -32681,6 +32761,122 @@ func (ec *executionContext) fieldContext_DashboardOverview_averageResponseTime(_
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Float does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DashboardRequestOverview_totalRequests(ctx context.Context, field graphql.CollectedField, obj *DashboardRequestOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DashboardRequestOverview_totalRequests,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalRequests, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DashboardRequestOverview_totalRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardRequestOverview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DashboardRequestOverview_completedRequests(ctx context.Context, field graphql.CollectedField, obj *DashboardRequestOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DashboardRequestOverview_completedRequests,
+		func(ctx context.Context) (any, error) {
+			return obj.CompletedRequests, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DashboardRequestOverview_completedRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardRequestOverview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DashboardRequestOverview_failedRequests(ctx context.Context, field graphql.CollectedField, obj *DashboardRequestOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DashboardRequestOverview_failedRequests,
+		func(ctx context.Context) (any, error) {
+			return obj.FailedRequests, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DashboardRequestOverview_failedRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardRequestOverview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DashboardRequestOverview_previousPeriodRequests(ctx context.Context, field graphql.CollectedField, obj *DashboardRequestOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DashboardRequestOverview_previousPeriodRequests,
+		func(ctx context.Context) (any, error) {
+			return obj.PreviousPeriodRequests, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DashboardRequestOverview_previousPeriodRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardRequestOverview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -56158,6 +56354,120 @@ func (ec *executionContext) fieldContext_Query_dashboardOverview(_ context.Conte
 			}
 			return nil, fmt.Errorf("no field named %q was found under type DashboardOverview", field.Name)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_dashboardRequestOverview(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_dashboardRequestOverview,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.resolvers.Query().DashboardRequestOverview(ctx, fc.Args["timeWindow"].(*string))
+		},
+		nil,
+		ec.marshalNDashboardRequestOverview2ᚖgithubᚗcomᚋloopljᚋaxonhubᚋinternalᚋserverᚋgqlᚐDashboardRequestOverview,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_dashboardRequestOverview(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "totalRequests":
+				return ec.fieldContext_DashboardRequestOverview_totalRequests(ctx, field)
+			case "completedRequests":
+				return ec.fieldContext_DashboardRequestOverview_completedRequests(ctx, field)
+			case "failedRequests":
+				return ec.fieldContext_DashboardRequestOverview_failedRequests(ctx, field)
+			case "previousPeriodRequests":
+				return ec.fieldContext_DashboardRequestOverview_previousPeriodRequests(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DashboardRequestOverview", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_dashboardRequestOverview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_dashboardProjectStats(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_dashboardProjectStats,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.resolvers.Query().DashboardProjectStats(ctx, fc.Args["timeWindow"].(*string))
+		},
+		nil,
+		ec.marshalNAnalyticsDimensionStat2ᚕᚖgithubᚗcomᚋloopljᚋaxonhubᚋinternalᚋserverᚋgqlᚐAnalyticsDimensionStatᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_dashboardProjectStats(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_AnalyticsDimensionStat_id(ctx, field)
+			case "name":
+				return ec.fieldContext_AnalyticsDimensionStat_name(ctx, field)
+			case "requestCount":
+				return ec.fieldContext_AnalyticsDimensionStat_requestCount(ctx, field)
+			case "inputTokens":
+				return ec.fieldContext_AnalyticsDimensionStat_inputTokens(ctx, field)
+			case "cachedInputTokens":
+				return ec.fieldContext_AnalyticsDimensionStat_cachedInputTokens(ctx, field)
+			case "outputTokens":
+				return ec.fieldContext_AnalyticsDimensionStat_outputTokens(ctx, field)
+			case "totalTokens":
+				return ec.fieldContext_AnalyticsDimensionStat_totalTokens(ctx, field)
+			case "cost":
+				return ec.fieldContext_AnalyticsDimensionStat_cost(ctx, field)
+			case "tokensPerSecond":
+				return ec.fieldContext_AnalyticsDimensionStat_tokensPerSecond(ctx, field)
+			case "ttftMs":
+				return ec.fieldContext_AnalyticsDimensionStat_ttftMs(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type AnalyticsDimensionStat", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_dashboardProjectStats_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -109726,6 +110036,57 @@ func (ec *executionContext) _DashboardOverview(ctx context.Context, sel ast.Sele
 	return out
 }
 
+var dashboardRequestOverviewImplementors = []string{"DashboardRequestOverview"}
+
+func (ec *executionContext) _DashboardRequestOverview(ctx context.Context, sel ast.SelectionSet, obj *DashboardRequestOverview) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, dashboardRequestOverviewImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DashboardRequestOverview")
+		case "totalRequests":
+			out.Values[i] = ec._DashboardRequestOverview_totalRequests(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "completedRequests":
+			out.Values[i] = ec._DashboardRequestOverview_completedRequests(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failedRequests":
+			out.Values[i] = ec._DashboardRequestOverview_failedRequests(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "previousPeriodRequests":
+			out.Values[i] = ec._DashboardRequestOverview_previousPeriodRequests(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var dataStorageImplementors = []string{"DataStorage", "Node"}
 
 func (ec *executionContext) _DataStorage(ctx context.Context, sel ast.SelectionSet, obj *ent.DataStorage) graphql.Marshaler {
@@ -117731,6 +118092,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_dashboardOverview(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "dashboardRequestOverview":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_dashboardRequestOverview(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "dashboardProjectStats":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_dashboardProjectStats(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -129563,6 +129968,20 @@ func (ec *executionContext) marshalNDashboardOverview2ᚖgithubᚗcomᚋlooplj�
 		return graphql.Null
 	}
 	return ec._DashboardOverview(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDashboardRequestOverview2githubᚗcomᚋloopljᚋaxonhubᚋinternalᚋserverᚋgqlᚐDashboardRequestOverview(ctx context.Context, sel ast.SelectionSet, v DashboardRequestOverview) graphql.Marshaler {
+	return ec._DashboardRequestOverview(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDashboardRequestOverview2ᚖgithubᚗcomᚋloopljᚋaxonhubᚋinternalᚋserverᚋgqlᚐDashboardRequestOverview(ctx context.Context, sel ast.SelectionSet, v *DashboardRequestOverview) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DashboardRequestOverview(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNDataStorage2githubᚗcomᚋloopljᚋaxonhubᚋinternalᚋentᚐDataStorage(ctx context.Context, sel ast.SelectionSet, v ent.DataStorage) graphql.Marshaler {

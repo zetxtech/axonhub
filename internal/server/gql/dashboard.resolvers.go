@@ -84,6 +84,42 @@ func (r *queryResolver) DashboardOverview(ctx context.Context) (*DashboardOvervi
 	return stats, nil
 }
 
+// DashboardRequestOverview is the resolver for the dashboardRequestOverview field.
+func (r *queryResolver) DashboardRequestOverview(ctx context.Context, timeWindow *string) (*DashboardRequestOverview, error) {
+	ctx = authz.WithScopeDecision(ctx, scopes.ScopeReadDashboard)
+	window := canonicalDashboardTimeWindow(timeWindow)
+	loc := r.systemService.TimeLocation(ctx)
+	current, previous := dashboardRequestPeriods(window, loc)
+	var since time.Time
+	if current != nil {
+		since = current.Start
+	}
+	key := fmt.Sprintf("dashboardRequestOverview:%p:%s:%s:%s", r.client, loc.String(), window, since.Format(time.RFC3339))
+	return cachedDashboardQuery(ctx, key, dashboardCacheTTL, func(ctx context.Context) (*DashboardRequestOverview, error) {
+		return r.queryDashboardRequestOverview(ctx, current, previous)
+	})
+}
+
+// DashboardProjectStats is the resolver for the dashboardProjectStats field.
+func (r *queryResolver) DashboardProjectStats(ctx context.Context, timeWindow *string) ([]*AnalyticsDimensionStat, error) {
+	ctx = authz.WithScopeDecision(ctx, scopes.ScopeReadDashboard)
+	window := canonicalDashboardTimeWindow(timeWindow)
+	loc := r.systemService.TimeLocation(ctx)
+	current, _ := dashboardRequestPeriods(window, loc)
+	var since time.Time
+	if current != nil {
+		since = current.Start
+	}
+	key := fmt.Sprintf("dashboardProjectStats:%p:%s:%s:%s", r.client, loc.String(), window, since.Format(time.RFC3339))
+	return cachedDashboardQuery(ctx, key, dashboardCacheTTL, func(ctx context.Context) ([]*AnalyticsDimensionStat, error) {
+		rows, err := r.queryProjectStatsWithin(ctx, nil, nil, false, current)
+		if err != nil {
+			return nil, err
+		}
+		return dimStatsToDimensionStats(rows), nil
+	})
+}
+
 // RequestStats is the resolver for the requestStats field.
 // Note: For result-only statistics (e.g., successful request counts), use the usage_logs table.
 // For process tracking (e.g., failed requests), use request/request_execution tables.

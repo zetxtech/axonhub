@@ -16,6 +16,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/requestexecution"
 	"github.com/looplj/axonhub/internal/ent/usagelog"
 	"github.com/looplj/axonhub/internal/objects"
+	"github.com/looplj/axonhub/internal/pkg/xtime"
 	"github.com/looplj/axonhub/internal/server/biz"
 )
 
@@ -510,6 +511,10 @@ func (r *queryResolver) queryUserStats(ctx context.Context, filter *AnalyticsFil
 }
 
 func (r *queryResolver) queryProjectStats(ctx context.Context, filter *AnalyticsFilter, apiKeyIDs []int, hasUserFilter bool) ([]dimStats, error) {
+	return r.queryProjectStatsWithin(ctx, filter, apiKeyIDs, hasUserFilter, nil)
+}
+
+func (r *queryResolver) queryProjectStatsWithin(ctx context.Context, filter *AnalyticsFilter, apiKeyIDs []int, hasUserFilter bool, period *xtime.Period) ([]dimStats, error) {
 	type projectStatsRaw struct {
 		ProjectID    int     `json:"project_id"`
 		Name         string  `json:"name"`
@@ -533,6 +538,10 @@ func (r *queryResolver) queryProjectStats(ctx context.Context, filter *Analytics
 			s.Where(sql.EQ(projectTable.C(project.FieldDeletedAt), 0))
 
 			r.buildAnalyticsWhere(s, filter, apiKeyIDs, hasUserFilter)
+			if period != nil {
+				s.Where(sql.GTE(s.C(usagelog.FieldCreatedAt), period.Start))
+				s.Where(sql.LT(s.C(usagelog.FieldCreatedAt), period.End))
+			}
 
 			s.Select(
 				sql.As(s.C(usagelog.FieldProjectID), "project_id"),

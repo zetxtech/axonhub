@@ -4,9 +4,8 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import { Loader2 } from 'lucide-react';
 import { formatNumber } from '@/utils/format-number';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useAnalyticsDimensionStats } from '@/features/analytics/data/analytics';
+import { useDashboardProjectStats } from '../data/dashboard';
 import { useGeneralSettings } from '../../system/data/system';
-import { timePeriodToAnalyticsFilter } from '../utils/time-period-filter';
 import type { TimePeriod } from '@/components/time-period-selector';
 import { ChartLegend } from './chart-legend';
 
@@ -19,8 +18,7 @@ interface TokensByProjectChartProps {
 /** Token usage per project, from the same aggregate the analytics page uses. */
 export function TokensByProjectChart({ timePeriod }: TokensByProjectChartProps) {
   const { t, i18n } = useTranslation();
-  const filter = useMemo(() => timePeriodToAnalyticsFilter(timePeriod), [timePeriod]);
-  const { data: projectStats, isLoading, isFetching, error } = useAnalyticsDimensionStats(filter, 'project');
+  const { data: projectStats, isLoading, isFetching, error } = useDashboardProjectStats(timePeriod);
   const { data: generalSettings } = useGeneralSettings();
 
   const currencyCode = generalSettings?.currencyCode || 'USD';

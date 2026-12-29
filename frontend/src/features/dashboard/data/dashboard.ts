@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
 import { graphqlRequest } from '@/gql/graphql';
 import { useSelectedProjectId } from '@/stores/projectStore';
+import type { TimePeriod } from '@/components/time-period-selector';
+import { analyticsDimensionStatSchema, type AnalyticsDimensionStat } from '@/features/analytics/data/analytics';
 
 // Dashboard queries poll on these intervals. Keep staleTime in step with the
 // interval so remounting a collapsed section (or returning focus to the tab)
@@ -23,6 +25,13 @@ export const dashboardStatsSchema = z.object({
   requestStats: requestStatsSchema,
   failedRequests: z.number(),
   averageResponseTime: z.number().nullable(),
+});
+
+export const dashboardRequestOverviewSchema = z.object({
+  totalRequests: z.number(),
+  completedRequests: z.number(),
+  failedRequests: z.number(),
+  previousPeriodRequests: z.number().nullable(),
 });
 
 export const requestsByChannelSchema = z.object({
@@ -135,6 +144,7 @@ export const channelPerformanceStatSchema = z.object({
 
 export type RequestStats = z.infer<typeof requestStatsSchema>;
 export type DashboardStats = z.infer<typeof dashboardStatsSchema>;
+export type DashboardRequestOverview = z.infer<typeof dashboardRequestOverviewSchema>;
 export type RequestsByChannel = z.infer<typeof requestsByChannelSchema>;
 export type RequestsByModel = z.infer<typeof requestsByModelSchema>;
 export type RequestsByAPIKey = z.infer<typeof requestsByAPIKeySchema>;
@@ -182,6 +192,45 @@ const DASHBOARD_STATS_QUERY = `
       }
       failedRequests
       averageResponseTime
+    }
+  }
+`;
+
+const DASHBOARD_REQUEST_OVERVIEW_QUERY = `
+  query GetDashboardRequestOverview($timeWindow: String) {
+    dashboardRequestOverview(timeWindow: $timeWindow) {
+      totalRequests
+      completedRequests
+      failedRequests
+      previousPeriodRequests
+    }
+  }
+`;
+
+const DASHBOARD_PROJECT_STATS_QUERY = `
+  query GetDashboardProjectStats($timeWindow: String) {
+    dashboardProjectStats(timeWindow: $timeWindow) {
+      id
+      name
+      requestCount
+      inputTokens
+      cachedInputTokens
+      outputTokens
+      totalTokens
+      cost
+      tokensPerSecond
+      ttftMs
+    }
+  }
+`;
+
+const DASHBOARD_REQUEST_STATS_QUERY = `
+  query GetDashboardRequestStats {
+    requestStats {
+      requestsToday
+      requestsThisWeek
+      requestsLastWeek
+      requestsThisMonth
     }
   }
 `;
@@ -424,6 +473,45 @@ export function useDashboardStats() {
     queryFn: async () => {
       const data = await graphqlRequest<{ dashboardOverview: DashboardStats }>(DASHBOARD_STATS_QUERY);
       return dashboardStatsSchema.parse(data.dashboardOverview);
+    },
+    refetchInterval: DASHBOARD_STATS_REFETCH_MS,
+    staleTime: DASHBOARD_STATS_REFETCH_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useDashboardRequestOverview(timeWindow: TimePeriod = 'month') {
+  return useQuery({
+    queryKey: ['dashboardRequestOverview', timeWindow],
+    queryFn: async () => {
+      const data = await graphqlRequest<{ dashboardRequestOverview: DashboardRequestOverview }>(DASHBOARD_REQUEST_OVERVIEW_QUERY, { timeWindow });
+      return dashboardRequestOverviewSchema.parse(data.dashboardRequestOverview);
+    },
+    refetchInterval: DASHBOARD_STATS_REFETCH_MS,
+    staleTime: DASHBOARD_STATS_REFETCH_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useDashboardProjectStats(timeWindow: TimePeriod = 'month') {
+  return useQuery({
+    queryKey: ['dashboardProjectStats', timeWindow],
+    queryFn: async () => {
+      const data = await graphqlRequest<{ dashboardProjectStats: AnalyticsDimensionStat[] }>(DASHBOARD_PROJECT_STATS_QUERY, { timeWindow });
+      return analyticsDimensionStatSchema.array().parse(data.dashboardProjectStats);
+    },
+    refetchInterval: DASHBOARD_AGGREGATE_REFETCH_MS,
+    staleTime: DASHBOARD_AGGREGATE_REFETCH_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useDashboardRequestStats() {
+  return useQuery({
+    queryKey: ['dashboardRequestStats'],
+    queryFn: async () => {
+      const data = await graphqlRequest<{ requestStats: RequestStats }>(DASHBOARD_REQUEST_STATS_QUERY);
+      return requestStatsSchema.parse(data.requestStats);
     },
     refetchInterval: DASHBOARD_STATS_REFETCH_MS,
     staleTime: DASHBOARD_STATS_REFETCH_MS,

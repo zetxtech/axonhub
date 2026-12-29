@@ -2,11 +2,12 @@ import { ActivityIcon, CheckCircle2Icon, XCircleIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/utils/format-number';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { TimePeriod } from '@/components/time-period-selector';
 import { useChannelSuccessRates } from '../data/dashboard';
 
-export function ChannelSuccessRate() {
+export function ChannelSuccessRate({ timePeriod = 'month' }: { timePeriod?: TimePeriod }) {
   const { t } = useTranslation();
-  const { data: channels, isLoading, error } = useChannelSuccessRates();
+  const { data: channels, isLoading, error } = useChannelSuccessRates(undefined, timePeriod);
 
   if (isLoading) {
     return (

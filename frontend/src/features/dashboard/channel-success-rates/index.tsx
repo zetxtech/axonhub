@@ -20,7 +20,7 @@ export default function DashboardChannelSuccessRates() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const [timeWindow, setTimeWindow] = useState<string>('day');
+  const [timeWindow, setTimeWindow] = useState<string>('month');
   const [sortField, setSortField] = useState<SortField>('successRate');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [currentPage, setCurrentPage] = useState(1);
@@ -171,6 +171,7 @@ export default function DashboardChannelSuccessRates() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="allTime">{t('dashboard.stats.all')}</SelectItem>
                 <SelectItem value="day">{t('dashboard.stats.today')}</SelectItem>
                 <SelectItem value="week">{t('dashboard.stats.thisWeek')}</SelectItem>
                 <SelectItem value="month">{t('dashboard.stats.thisMonth')}</SelectItem>
