@@ -173,6 +173,42 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 		}
 		require.Empty(t, hits)
 	}
+	// A native protocol pin must reject any drift before the upstream request.
+	pinned := body(responses)
+	pinned["channelProbe"].(map[string]any)["expectedAPIFormat"] = "openai/chat_completions"
+	code, _, raw = fx.postFetch(fx.writerToken, "acme.probe", pinned, "")
+	require.Equal(t, http.StatusBadRequest, code, raw)
+	require.Empty(t, hits)
+	pinned["channelProbe"].(map[string]any)["expectedAPIFormat"] = "openai/responses"
+	code, pinnedPayload, raw := fx.postFetch(fx.writerToken, "acme.probe", pinned, "")
+	require.Equal(t, http.StatusOK, code, raw)
+	require.Equal(t, "openai/responses", pinnedPayload["apiFormat"])
+	require.True(t, strings.HasSuffix((<-hits).path, "/responses"))
+	require.Empty(t, hits)
+	// Veridrop's canonical structured and function probes must reach the
+	// selected Responses endpoint as its real protocol, not Chat Completions.
+	for _, fixture := range []struct{ body, kind string }{
+		{`{"model":"model-test","messages":[{"role":"user","content":"Return JSON"}],"max_completion_tokens":128,"response_format":{"type":"json_schema","json_schema":{"name":"probe","strict":true,"schema":{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}}}}`, "schema"},
+		{`{"model":"model-test","messages":[{"role":"user","content":"Call a tool"}],"max_completion_tokens":128,"tools":[{"type":"function","function":{"name":"get_current_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}],"tool_choice":{"type":"function","function":{"name":"get_current_weather"}}}`, "tool"},
+	} {
+		pinned["channelProbe"].(map[string]any)["body"] = fixture.body
+		code, pinnedPayload, raw = fx.postFetch(fx.writerToken, "acme.probe", pinned, "")
+		require.Equal(t, http.StatusOK, code, raw)
+		require.Equal(t, "openai/responses", pinnedPayload["apiFormat"])
+		actual := <-hits
+		require.True(t, strings.HasSuffix(actual.path, "/responses"))
+		var wire map[string]any
+		require.NoError(t, json.Unmarshal([]byte(actual.body), &wire))
+		if fixture.kind == "schema" {
+			require.Equal(t, "json_schema", wire["text"].(map[string]any)["format"].(map[string]any)["type"])
+		} else {
+			choice := wire["tool_choice"].(map[string]any)
+			require.Equal(t, "function", choice["type"])
+			require.Equal(t, "get_current_weather", choice["name"])
+		}
+		require.Contains(t, pinnedPayload["body"], `"object":"response"`)
+		require.Empty(t, hits)
+	}
 	// Background sampling uses the same channel transport and does not expose
 	// results to a different caller or permit a second request on polling.
 	bg := body(responses)

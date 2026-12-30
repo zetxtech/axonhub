@@ -28,4 +28,6 @@ RUN mkdir -p /app/jobs
 EXPOSE 4701
 
 # python -m keeps the working directory on sys.path so the web package resolves.
-CMD ["python", "-m", "uvicorn", "web.server:app", "--host", "0.0.0.0", "--port", "4701"]
+COPY axonhub_bridge.py test_axonhub_bridge.py /src/
+RUN python test_axonhub_bridge.py && rm test_axonhub_bridge.py
+CMD ["python", "-m", "uvicorn", "axonhub_bridge:app", "--host", "0.0.0.0", "--port", "4701"]

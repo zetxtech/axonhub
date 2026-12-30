@@ -24,10 +24,11 @@ import (
 )
 
 type pluginChannelProbe struct {
-	ChannelID  string `json:"channelID"`
-	Key        string `json:"key"`
-	Body       string `json:"body"`
-	Background bool   `json:"background,omitempty"`
+	ChannelID         string `json:"channelID"`
+	Key               string `json:"key"`
+	Body              string `json:"body"`
+	Background        bool   `json:"background,omitempty"`
+	ExpectedAPIFormat string `json:"expectedAPIFormat,omitempty"`
 }
 
 func probeError(code, message string) error {
@@ -66,6 +67,9 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 	prepared, err := orchestrator.PrepareChannelProbe(delegated, selected, []byte(input.Body))
 	if err != nil {
 		return nil, probeError("INVALID_ARGUMENT", err.Error())
+	}
+	if input.ExpectedAPIFormat != "" && prepared.Format.String() != input.ExpectedAPIFormat {
+		return nil, probeError("INVALID_ARGUMENT", "channel native protocol changed during the probe")
 	}
 	request, err := httpclient.BuildHttpRequest(delegated, prepared.Wire)
 	if err != nil {

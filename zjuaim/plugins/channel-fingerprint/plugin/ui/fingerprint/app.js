@@ -17,8 +17,8 @@ const MATCH_THRESHOLD = DATASET.matchThreshold;
 const UNKNOWN_THRESHOLD = DATASET.unknownThreshold;
 const DEFAULT_DUBIAS_URL = "https://aiapi.zjuaim.com/fp-dubias";
 const DEFAULT_VERIDROP_URL = "https://aiapi.zjuaim.com/fp-veridrop";
-const VERIDROP_POLL_MS = 4000;
-const VERIDROP_TIMEOUT_MS = 420000;
+const VERIDROP_POLL_MS = 500;
+const VERIDROP_TIMEOUT_MS = 580000;
 
 const CLAIM_RULES = [
   { group: "deepseek", re: /deepseek/ },
@@ -130,13 +130,6 @@ function fmtTime(iso) {
   } catch {
     return iso;
   }
-}
-
-function joinURL(base, path) {
-  const b = String(base ?? "").replace(/\/+$/, "");
-  const p = String(path ?? "");
-  if (/^https?:\/\//i.test(p)) return p;
-  return b + (p.startsWith("/") ? p : "/" + p);
 }
 
 function pickClaim(model) {
@@ -434,6 +427,7 @@ async function loadChannel(id) {
         supportedModels
         allModelEntries { requestModel actualModel source }
         credentials { apiKey apiKeys isOAuth }
+        policies { stream }
         defaultEndpoints { apiFormat path baseURL }
         endpoints { apiFormat path baseURL }
       } }
@@ -573,12 +567,6 @@ function resolveActualModel(value) {
 }
 // ---------------------------------------------------------------- transport
 
-function resolveExternalChatBase(channel) {
-  const endpoints = [...(channel.endpoints ?? []), ...(channel.defaultEndpoints ?? [])];
-  const endpoint = endpoints.find((entry) => entry.apiFormat === "openai/chat_completions");
-  return endpoint ? endpoint.baseURL || channel.baseURL || "" : "";
-}
-
 function resolveCredentials(ch) {
   const manual = $("#key-manual").value.trim();
   if (manual) return { key: manual, origin: "手动输入" };
@@ -624,7 +612,7 @@ async function chatRequest(run, model, payload, background = false) {
   const started = performance.now();
   try {
     const requestModel = model === run.model ? (run.requestModel || model) : model;
-    let result = await axonhub.fetchChannel(channel.id, key, JSON.stringify({ model: requestModel, ...payload }), background);
+    let result = await axonhub.fetchChannel(channel.id, key, JSON.stringify({ ...payload, model: requestModel }), background, run.apiFormat || undefined);
     if (background) {
       const jobID = parseJSON(result.body)?.jobID;
       if (result.status !== 202 || !jobID || typeof axonhub.pollChannelProbe !== "function") {
@@ -1483,85 +1471,84 @@ function dubiasChip(section) {
 
 // ---------------------------------------------------------------- veridrop engine
 
-function veridropProtocol(claim) {
-  if (claim === "anthropic") return "claude";
-  if (claim === "google") return "gemini";
-  return "openai";
-}
-
 async function runVeridrop(run) {
   const svc = (state.config.veridropURL || DEFAULT_VERIDROP_URL).replace(/\/+$/, "");
-  const { channel, key, model } = run;
-  if (!key) {
-    setStep("veridrop", "fail", "无可用密钥");
-    return { ran: false, note: "渠道没有可用密钥，无法调用 Veridrop 引擎。" };
+  if (!run.key || !run.apiFormat) {
+    return { ran: false, note: "缺少可用渠道密钥或原生协议。" };
   }
-  const base = resolveExternalChatBase(channel);
-  if (!/^https:\/\//i.test(base)) {
-    setStep("veridrop", "skip", "http 内网地址");
-    return { ran: false, note: "该渠道地址不是 https，服务器引擎无法直连。" };
-  }
-
-  const protocol = veridropProtocol(run.claim);
-  setStep("veridrop", "run", `提交 ${protocol} 检测…`);
-  const body = new URLSearchParams({
-    base_url: base,
-    api_key: key,
-    model,
-    mode: "full",
-    include_long_context: "false",
-    include_long_context_extreme: "false",
-  }).toString();
-  const submit = await bridgeFetch(`${svc}/api/detect/${protocol}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  if (!submit.ok || submit.status < 200 || submit.status >= 300) {
-    const note = submit.ok ? `引擎返回 HTTP ${submit.status}: ${truncate(submit.body, 200)}` : transportErrorNote(submit);
+  const post = async (path, data) => {
+    const result = await bridgeFetch(`${svc}/api/axonhub/${path}`, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
+    });
+    if (!result.ok || result.status !== 200) throw new Error(result.ok ? `引擎 HTTP ${result.status}` : transportErrorNote(result));
+    const response = parseJSON(result.body);
+    if (!response || typeof response !== "object") throw new Error("引擎响应无效");
+    return response;
+  };
+  let job;
+  let completed = false;
+  try {
+    setStep("veridrop", "run", `原生渠道检测 · ${run.apiFormat}`);
+    const start = await post("start", {
+      model: run.model, api_format: run.apiFormat, stream_policy: run.channel.policies?.stream || "unlimited",
+    });
+    job = start.job;
+    if (typeof job !== "string" || job.length < 20 || job.length > 100) throw new Error("引擎未返回有效检测任务");
+    const deadline = Date.now() + VERIDROP_TIMEOUT_MS;
+    let lastID = 0;
+    let reply;
+    while (Date.now() < deadline) {
+      const step = await post("step", {job, ...(reply ? {reply} : {})});
+      reply = undefined;
+      if (step.status === "done") {
+        completed = true;
+        const report = step.report;
+        if (!report || report.api_format !== run.apiFormat || !Array.isArray(report.results)) throw new Error("引擎报告协议不匹配");
+        setStep("veridrop", report.run_error ? "fail" : "done", report.run_error || reportVerdictText(report) || "已完成");
+        return {ran: true, protocol: run.apiFormat, report: truncateReport(report)};
+      }
+      if (step.status === "running") {
+        await sleep(VERIDROP_POLL_MS);
+        continue;
+      }
+      const probe = step.probe;
+      if (step.status !== "probe" || !Number.isSafeInteger(probe?.id) || probe.id <= lastID || probe.id > 48 ||
+          !probe.body || typeof probe.body !== "object" || Array.isArray(probe.body) || JSON.stringify(probe.body).length > 80000) {
+        throw new Error("引擎返回异常检测步骤");
+      }
+      lastID = probe.id;
+      const {model: ignored, ...payload} = probe.body;
+      setStep("veridrop", "run", `第 ${lastID} 项 · ${run.apiFormat}`);
+      const sample = await chatRequest(run, run.model, payload, true);
+      if (run.accessDenied || sample.status === 401 || sample.status === 403 || sample.status === 429) {
+        const note = sample.status === 429 ? "上游限流，本次停止检测" : "上游拒绝访问，本次停止检测";
+        setStep("veridrop", "fail", note);
+        return {ran: false, note};
+      }
+      if (!sample.ok || sample.apiFormat !== run.apiFormat) {
+        const note = sample.ok ? "渠道原生协议发生变化，本次停止检测" : transportErrorNote(sample);
+        setStep("veridrop", "fail", note);
+        return {ran: false, note};
+      }
+      // Keep evidence intact or omit it; never send a clipped JSON object.
+      const bounded = text => typeof text === "string" && text.length <= 65000 ? text : "";
+      const success = sample.status >= 200 && sample.status < 300;
+      const safeHeaderNames = new Set(["date", "server", "x-request-id", "request-id", "openai-request-id", "openai-processing-ms", "openai-version", "openai-model", "cf-ray", "retry-after"]);
+      const headers = Object.fromEntries(Object.entries(sample.headers ?? {}).filter(([name, value]) => safeHeaderNames.has(name.toLowerCase()) && typeof value === "string" && value.length <= 400));
+      reply = {id: lastID, status: sample.status, api_format: sample.apiFormat,
+        raw: success ? bounded(sample.rawBody) : "", normalized: success ? bounded(sample.body) : "", headers,
+        latency_ms: Math.min(180000, Math.max(0, Math.round(sample.latency || 0)))};
+    }
+    throw new Error("Veridrop 检测超时");
+  } catch (error) {
+    const note = String(error?.message ?? error);
     setStep("veridrop", "fail", note);
-    return { ran: false, note };
+    return {ran: false, note};
+  } finally {
+    if (job && !completed) {
+      try { await post("step", {job, cancel:true}); } catch { /* job expiry handles disconnected clients */ }
+    }
   }
-  const { job_id: jobID } = parseJSON(submit.body) ?? {};
-  if (!jobID) {
-    setStep("veridrop", "fail", "引擎未返回 job_id");
-    return { ran: false, note: "引擎未返回 job_id。" };
-  }
-
-  const started = Date.now();
-  let status = null;
-  while (Date.now() - started < VERIDROP_TIMEOUT_MS) {
-    await sleep(VERIDROP_POLL_MS);
-    const poll = await bridgeFetch(`${svc}/api/status/${jobID}`);
-    if (!poll.ok || poll.status >= 300) continue;
-    status = parseJSON(poll.body);
-    if (!status) continue;
-    const seconds = Math.round((Date.now() - started) / 1000);
-    setStep("veridrop", "run", `${status.status} · ${seconds}s`);
-    if (status.status === "done" || status.status === "error") break;
-  }
-  if (!status || (status.status !== "done" && status.status !== "error")) {
-    setStep("veridrop", "fail", "超时");
-    return { ran: false, note: "Veridrop 引擎在预算内未完成。" };
-  }
-  if (status.status === "error") {
-    setStep("veridrop", "fail", truncate(status.error ?? "检测失败", 60));
-    return { ran: false, note: `Veridrop 检测失败：${status.error ?? "未知原因"}` };
-  }
-
-  const resultURL = status.json_url || `/api/result/${jobID}.json`;
-  const resultResp = await bridgeFetch(joinURL(svc, resultURL));
-  if (!resultResp.ok || resultResp.status >= 300) {
-    setStep("veridrop", "fail", "取结果失败");
-    return { ran: false, note: "Veridrop 结果读取失败。" };
-  }
-  let report = parseJSON(resultResp.body) ?? {};
-  if (Array.isArray(report)) report = report[0] ?? {}; // 上报结构若为数组列表取首条
-  const section = { ran: true, jobID, protocol, report: truncateReport(report) };
-
-  const verdictText = reportVerdictText(report);
-  setStep("veridrop", "done", verdictText || "已完成");
-  return section;
 }
 
 function truncateReport(report) {
@@ -1817,7 +1804,7 @@ function renderReport(report, { historical = false } = {}) {
       const verdict = reportVerdictText(r);
       const score = reportScore(r);
       const tier = r.tier_title ? `${esc(r.tier_title)}` : "";
-      html += `<p>判定：<strong>${esc(verdict || "已完成")}</strong>${score !== null ? ` · 总分 ${Number(score).toFixed(1)}` : ""}${tier ? ` · 验证层级：${tier}` : ""}（协议 ${esc(veridrop.protocol)}）</p>`;
+      html += `<p>判定：<strong>${esc(verdict || "已完成")}</strong>${score !== null ? ` · ${r.score_scope === "applicable_checks" ? "适用项得分" : "总分"} ${Number(score).toFixed(1)}` : ""}${tier ? ` · 验证层级：${tier}` : ""}（协议 ${esc(veridrop.protocol)}）</p>`;
       if (r.tier_message) html += `<p class="status-line">${esc(r.tier_message)}</p>`;
       if (r.run_error) html += `<p class="status-line">运行错误：${esc(r.run_error)}</p>`;
       if (r.self_reported_identity) {
@@ -1830,7 +1817,7 @@ function renderReport(report, { historical = false } = {}) {
           .map((c) => {
             const name = c?.display_name ?? c?.name ?? c?.title ?? c?.id ?? "检查项";
             const status = checkStatusOf(c);
-            const rawDetail = c?.detail ?? c?.message ?? c?.reason ?? c?.error ?? "";
+            const rawDetail = c?.detail ?? c?.message ?? c?.reason ?? c?.error ?? c?.details?.skip_reason ?? "";
             const weight = typeof c?.weight === "number" ? `权重 ${c.weight}` : "";
             const detail = [rawDetail, weight].filter(Boolean).join(" · ");
             return `<tr><td><span class="pill" data-status="${status}">${esc({ pass: "通过", warn: "存疑", fail: "未通过", info: "记录" }[status] ?? status)}</span></td><td>${esc(name)}</td><td>${esc(truncate(detail, 220))}</td></tr>`;
@@ -2026,9 +2013,7 @@ async function run() {
     }
   }
 
-  const unavailableVeridrop = runCtx.accessDenied ? "上游拒绝访问，本次停止检测"
-    : (unavailableEngine || (runCtx.apiFormat !== "openai/chat_completions" || !resolveExternalChatBase(channel) || runCtx.claim === "anthropic"
-      ? `Veridrop 完整套件尚不支持此原生协议（${runCtx.apiFormat || "未知"}）` : ""));
+  const unavailableVeridrop = runCtx.accessDenied ? "上游拒绝访问，本次停止检测" : unavailableEngine;
   if (enginesEnabled.veridrop && unavailableVeridrop) {
     setStep("veridrop", "skip", unavailableVeridrop);
     engines.veridrop = { ran: false, note: unavailableVeridrop };

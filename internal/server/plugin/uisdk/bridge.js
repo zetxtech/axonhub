@@ -756,13 +756,17 @@
     return call("fetch", params);
   }
 
-  function fetchChannel(channelID, key, body, background) {
+  function fetchChannel(channelID, key, body, background, expectedAPIFormat) {
     if (typeof channelID !== "string" || channelID === "" ||
         typeof key !== "string" || key === "" || typeof body !== "string" || body === "") {
       return Promise.reject(bridgeError("INVALID_ARGUMENT"));
     }
     var probe = { channelID: channelID, key: key, body: body };
     if (background === true) probe.background = true;
+    if (expectedAPIFormat !== undefined) {
+      if (typeof expectedAPIFormat !== "string" || !expectedAPIFormat || expectedAPIFormat.length > 128) return Promise.reject(bridgeError("INVALID_ARGUMENT"));
+      probe.expectedAPIFormat = expectedAPIFormat;
+    }
     return call("fetch", { channelProbe: probe });
   }
 

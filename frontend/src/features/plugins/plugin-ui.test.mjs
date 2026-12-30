@@ -195,6 +195,8 @@ test('channel probes cannot combine a selected channel with a caller-supplied UR
   const probe = {channelID: 'gid://axonhub/Channel/1', key: 'synthetic', body: '{}'};
   assert.deepEqual(ui.pluginFetchCallParams({channelProbe: probe}), {channelProbe: probe});
   assert.deepEqual(ui.pluginFetchCallParams({channelProbe: {...probe,background:true}}), {channelProbe:{...probe,background:true}});
+  assert.deepEqual(ui.pluginFetchCallParams({channelProbe: {...probe,expectedAPIFormat:'openai/responses'}}), {channelProbe:{...probe,expectedAPIFormat:'openai/responses'}});
+  assert.equal(ui.pluginFetchCallParams({channelProbe: {...probe,expectedAPIFormat:123}}), null);
   assert.deepEqual(ui.pluginFetchCallParams({channelProbeJob:'test-job'}), {channelProbeJob:'test-job'});
   assert.equal(ui.pluginFetchCallParams({channelProbeJob:'test-job',channelProbe:probe}),null);
   assert.equal(ui.pluginFetchCallParams({channelProbeJob:'test-job',url:'https://example.com/'}),null);

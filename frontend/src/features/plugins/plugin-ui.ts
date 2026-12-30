@@ -224,7 +224,7 @@ export type PluginFetchCall = {
   headers?: Record<string, string>;
   body?: string;
 } | {
-  channelProbe: { channelID: string; key: string; body: string; background?: boolean };
+  channelProbe: { channelID: string; key: string; body: string; background?: boolean; expectedAPIFormat?: string };
 } | {
   channelProbeJob: string;
 };
@@ -270,8 +270,9 @@ export function pluginFetchCallParams(params: Record<string, unknown> | null): P
       typeof probe.channelID !== 'string' || !probe.channelID ||
       typeof probe.key !== 'string' || !probe.key ||
       typeof probe.body !== 'string' || !probe.body ||
-      (probe.background !== undefined && typeof probe.background !== 'boolean')) return null;
-    return { channelProbe: { channelID: probe.channelID, key: probe.key, body: probe.body, ...(probe.background === true ? { background: true } : {}) } };
+      (probe.background !== undefined && typeof probe.background !== 'boolean') ||
+      (probe.expectedAPIFormat !== undefined && (typeof probe.expectedAPIFormat !== 'string' || !probe.expectedAPIFormat || probe.expectedAPIFormat.length > 128))) return null;
+    return { channelProbe: { channelID: probe.channelID, key: probe.key, body: probe.body, ...(probe.background === true ? { background: true } : {}), ...(typeof probe.expectedAPIFormat === 'string' ? { expectedAPIFormat: probe.expectedAPIFormat } : {}) } };
   }
   if (typeof params.url !== 'string' || params.url === '') return null;
   const call: Extract<PluginFetchCall, { url: string }> = { url: params.url };
