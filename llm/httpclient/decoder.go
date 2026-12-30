@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"sync"
 	"sync/atomic"
 
@@ -45,6 +46,25 @@ func GetDecoder(contentType string) (StreamDecoderFactory, bool) {
 	factory, exists := globalRegistry.decoders[contentType]
 
 	return factory, exists
+}
+
+// ResolveStreamDecoder selects the production decoder for an outbound request.
+func ResolveStreamDecoder(request *Request, contentType string) StreamDecoderFactory {
+	if request != nil && request.StreamDecoder != nil {
+		return request.StreamDecoder
+	}
+	if contentType == "" {
+		contentType = "text/event-stream"
+	}
+	if decoder, ok := GetDecoder(contentType); ok {
+		return decoder
+	}
+	if mediaType, _, err := mime.ParseMediaType(contentType); err == nil {
+		if decoder, ok := GetDecoder(mediaType); ok {
+			return decoder
+		}
+	}
+	return NewDefaultSSEDecoder
 }
 
 // NewDefaultSSEDecoder creates a new default SSE decoder.

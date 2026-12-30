@@ -21,6 +21,7 @@ import (
 	"github.com/looplj/axonhub/internal/server/orchestrator"
 	"github.com/looplj/axonhub/internal/server/plugin"
 	"github.com/looplj/axonhub/llm/httpclient"
+	"github.com/looplj/axonhub/llm/streams"
 )
 
 type pluginChannelProbe struct {
@@ -68,28 +69,21 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 	if err != nil {
 		return nil, probeError("INVALID_ARGUMENT", err.Error())
 	}
-	if input.ExpectedAPIFormat != "" && prepared.Format.String() != input.ExpectedAPIFormat {
-		return nil, probeError("INVALID_ARGUMENT", "channel native protocol changed during the probe")
+	executor := &channelProbeExecutor{
+		manager: h.manager, granted: append([]string(nil), row.GrantedNetwork...),
+		client: selected.HTTPClient, expectedFormat: input.ExpectedAPIFormat,
+		selectedFormat: prepared.Format.String(),
 	}
-	request, err := httpclient.BuildHttpRequest(delegated, prepared.Wire)
-	if err != nil {
-		return nil, probeError("INVALID_ARGUMENT", "channel request is invalid")
+	result, processErr := prepared.Process(delegated, executor)
+	if executor.fetched == nil {
+		if executor.err != nil {
+			return nil, executor.err
+		}
+		return nil, probeError("INVALID_ARGUMENT", "channel request could not be executed")
 	}
-	headers := make(map[string]string, len(request.Header))
-	for name, values := range request.Header {
-		headers[name] = strings.Join(values, ", ")
-	}
-	if selected.HTTPClient == nil {
-		return nil, probeError("INVALID_STATE", "channel HTTP transport is unavailable")
-	}
-	fetched, err := h.manager.FetchChannel(delegated, append([]string(nil), row.GrantedNetwork...), plugin.FetchRequest{
-		URL: request.URL.String(), Method: request.Method, Headers: headers, Body: string(prepared.Wire.Body),
-	}, selected.HTTPClient.GetNativeClient())
-	if err != nil {
-		return nil, err
-	}
-	// Return actual transport status and wire evidence even if transformation
-	// fails; do not send a second request or try an alternate endpoint.
+	fetched := executor.fetched
+	// The original provider evidence stays separate from the native pipeline's
+	// canonical result, including when the provider returns an error.
 	redact := func(s string) string { return strings.ReplaceAll(s, input.Key, "[redacted]") }
 	visibleHeaders := make(map[string]string, len(fetched.Headers))
 	for name, value := range fetched.Headers {
@@ -101,73 +95,120 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 	}
 	response := map[string]any{
 		"status": fetched.Status, "headers": visibleHeaders, "body": redact(fetched.Body),
-		"apiFormat": prepared.Format.String(),
+		"apiFormat": executor.wireFormat,
 	}
-	if fetched.Status < http.StatusOK || fetched.Status >= http.StatusMultipleChoices {
+	if processErr != nil || result == nil || fetched.Status < http.StatusOK || fetched.Status >= http.StatusMultipleChoices {
 		return response, nil
 	}
-	decoderFactory := prepared.Wire.StreamDecoder
-	if decoderFactory == nil && strings.Contains(strings.ToLower(fetched.Headers["content-type"]), "text/event-stream") {
-		decoderFactory = httpclient.NewDefaultSSEDecoder
+	if !result.Stream {
+		if result.Response != nil && len(result.Response.Body) <= 2<<20 {
+			response["normalizedBody"] = redact(string(result.Response.Body))
+		}
+		return response, nil
 	}
-	if decoderFactory != nil {
-		decoder := decoderFactory(delegated, io.NopCloser(strings.NewReader(fetched.Body)))
-		defer decoder.Close()
-		normalized, err := prepared.Outbound.TransformStream(delegated, prepared.Wire, decoder)
-		if err != nil {
+	stream := result.EventStream
+	if stream == nil {
+		return response, nil
+	}
+	defer stream.Close()
+	var text strings.Builder
+	for stream.Next() {
+		item := stream.Current()
+		if item == nil {
+			continue
+		}
+		if text.Len()+len(item.Type)+len(item.Data)+20 > 2<<20 {
 			return response, nil
 		}
-		defer normalized.Close()
-		stream, err := prepared.Inbound.TransformStream(delegated, normalized)
-		if err != nil {
-			return response, nil
-		}
-		defer stream.Close()
-		var text strings.Builder
-		var chunks []*httpclient.StreamEvent
-		for stream.Next() {
-			item := stream.Current()
-			if item == nil {
-				continue
-			}
-			if text.Len()+len(item.Type)+len(item.Data)+20 > 2<<20 {
-				return response, nil
-			}
-			if !prepared.RequestedStream {
-				chunks = append(chunks, item)
-			}
-			if item.Type != "" {
-				text.WriteString("event: ")
-				text.WriteString(item.Type)
-				text.WriteString("\n")
-			}
-			for _, line := range strings.Split(string(item.Data), "\n") {
-				text.WriteString("data: ")
-				text.WriteString(line)
-				text.WriteString("\n")
-			}
+		if item.Type != "" {
+			text.WriteString("event: ")
+			text.WriteString(item.Type)
 			text.WriteString("\n")
 		}
-		if stream.Err() == nil {
-			if prepared.RequestedStream {
-				response["normalizedBody"] = redact(text.String())
-			} else if body, _, err := prepared.Inbound.AggregateStreamChunks(delegated, chunks); err == nil && len(body) > 0 && len(body) <= 2<<20 {
-				response["normalizedBody"] = redact(string(body))
-			}
+		for _, line := range strings.Split(string(item.Data), "\n") {
+			text.WriteString("data: ")
+			text.WriteString(line)
+			text.WriteString("\n")
 		}
-		return response, nil
+		text.WriteString("\n")
 	}
+	if stream.Err() == nil {
+		response["normalizedBody"] = redact(text.String())
+	}
+	return response, nil
+}
+
+// channelProbeExecutor delegates every upstream dispatch to the existing
+// permission-checked HTTPS transport. It captures raw evidence but does not
+// choose endpoints, map requests, retry, or convert provider responses.
+type channelProbeExecutor struct {
+	manager        *plugin.Manager
+	granted        []string
+	client         *httpclient.HttpClient
+	expectedFormat string
+	selectedFormat string
+	wireFormat     string
+	fetched        *plugin.FetchResult
+	err            error
+	dispatched     bool
+}
+
+func (e *channelProbeExecutor) capture(ctx context.Context, wire *httpclient.Request) (*httpclient.Response, error) {
+	if e.dispatched {
+		e.err = probeError("INVALID_STATE", "channel probe attempted another dispatch")
+		return nil, e.err
+	}
+	e.dispatched = true
+	if e.client == nil || wire == nil || wire.Method != http.MethodPost {
+		e.err = probeError("INVALID_STATE", "channel HTTP transport is unavailable")
+		return nil, e.err
+	}
+	e.wireFormat = wire.APIFormat
+	if e.wireFormat == "" {
+		e.wireFormat = e.selectedFormat
+	}
+	if e.expectedFormat != "" && e.expectedFormat != e.wireFormat {
+		e.err = probeError("INVALID_ARGUMENT", "channel native protocol changed during the probe")
+		return nil, e.err
+	}
+	request, err := httpclient.BuildHttpRequest(ctx, wire)
+	if err != nil {
+		e.err = probeError("INVALID_ARGUMENT", "channel request is invalid")
+		return nil, e.err
+	}
+	headers := make(map[string]string, len(request.Header))
+	for name, values := range request.Header {
+		headers[name] = strings.Join(values, ", ")
+	}
+	fetched, err := e.manager.FetchChannel(ctx, e.granted, plugin.FetchRequest{
+		URL: request.URL.String(), Method: request.Method, Headers: headers, Body: string(wire.Body),
+	}, e.client.GetNativeClient())
+	if err != nil {
+		e.err = err
+		return nil, err
+	}
+	e.fetched = &fetched
 	rawHeaders := make(http.Header, len(fetched.Headers))
 	for name, value := range fetched.Headers {
 		rawHeaders.Set(name, value)
 	}
-	normalized, err := prepared.Outbound.TransformResponse(delegated, &httpclient.Response{
-		StatusCode: fetched.Status, Headers: rawHeaders, Body: []byte(fetched.Body), Request: prepared.Wire,
-	})
-	if err == nil {
-		if converted, err := prepared.Inbound.TransformResponse(delegated, normalized); err == nil && converted != nil && len(converted.Body) <= 2<<20 {
-			response["normalizedBody"] = redact(string(converted.Body))
-		}
+	wire.ObserveResponseHeaders(ctx, rawHeaders)
+	if fetched.Status < http.StatusOK || fetched.Status >= http.StatusMultipleChoices {
+		return nil, &httpclient.Error{Method: request.Method, StatusCode: fetched.Status, Status: http.StatusText(fetched.Status), Headers: rawHeaders, Body: []byte(fetched.Body)}
 	}
-	return response, nil
+	return &httpclient.Response{StatusCode: fetched.Status, Headers: rawHeaders, Body: []byte(fetched.Body), Request: wire}, nil
+}
+
+func (e *channelProbeExecutor) Do(ctx context.Context, request *httpclient.Request) (*httpclient.Response, error) {
+	return e.capture(ctx, request)
+}
+
+func (e *channelProbeExecutor) DoStream(ctx context.Context, request *httpclient.Request) (streams.Stream[*httpclient.StreamEvent], error) {
+	response, err := e.capture(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	factory := httpclient.ResolveStreamDecoder(request, response.Headers.Get("Content-Type"))
+	decoder := factory(ctx, io.NopCloser(strings.NewReader(string(response.Body))))
+	return httpclient.WithResponseHeaders(decoder, httpclient.MergeForwardResponseHeaders(nil, response.Headers)), nil
 }

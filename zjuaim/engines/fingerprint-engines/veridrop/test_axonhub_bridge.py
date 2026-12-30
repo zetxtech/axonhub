@@ -93,11 +93,11 @@ async def exercise(client, fmt, fake=False, denied=False):
 
 async def main():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
-        for fmt in ("openai/responses","openai/chat_completions","anthropic/messages","gemini/contents","gemini/interactions","ollama/chat"):
+        for fmt in ("openai/responses","openai/chat_completions","anthropic/messages","gemini/contents","gemini/interactions","ollama/chat","future/text_generation"):
             await exercise(client,fmt)
         await exercise(client,"openai/responses",fake=True)
         await exercise(client,"openai/responses",denied=True)
         assert not JOBS
-        print("Passed native Responses, native Chat, 4 converted native formats, wrong raw Responses fingerprint, and 403 stop")
+        print("Passed native Responses, native Chat, 5 converted or future native formats, wrong raw Responses fingerprint, and 403 stop")
 if __name__=="__main__":
     asyncio.run(main())

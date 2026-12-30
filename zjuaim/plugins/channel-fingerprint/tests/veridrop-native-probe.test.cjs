@@ -33,7 +33,7 @@ async function run(){
  assert(!JSON.stringify(external).includes("synthetic-secret"));assert(!JSON.stringify(external).includes("secret-channel.test"));
  return result;
 }
-(async()=>{for(format of ["openai/responses","openai/chat_completions","anthropic/messages","gemini/contents","gemini/interactions","ollama/chat"]){denied=false;assert.equal((await run()).ran,true);}
+(async()=>{for(format of ["openai/responses","openai/chat_completions","anthropic/messages","gemini/contents","gemini/interactions","ollama/chat","future/text_generation"]){denied=false;assert.equal((await run()).ran,true);}
 format="openai/responses";denied=true;assert.equal((await run()).ran,false);assert.equal(canceled,true);
 console.log("Veridrop uses pinned selected channels, exact aliases and original evidence, never sends credentials or URL, and stops on 403.");
 })().catch(e=>{console.error(e);process.exitCode=1});

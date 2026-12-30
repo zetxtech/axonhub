@@ -753,7 +753,7 @@ func (p *PersistentOutboundTransformer) TransformRequest(ctx context.Context, ll
 	transformStarted := time.Now()
 	httpRequest, err := p.wrapped.TransformRequest(ctx, llmRequest)
 	if err != nil {
-		if credentialErr, ok := errors.AsType[*biz.VertexCredentialError](err); ok {
+		if credentialErr, ok := errors.AsType[*biz.VertexCredentialError](err); ok && p.state.ChannelService != nil {
 			p.state.Perf = &biz.PerformanceRecord{
 				ChannelID: candidate.Channel.ID,
 				APIKey:    credentialErr.CredentialRef,

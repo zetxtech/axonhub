@@ -237,6 +237,12 @@ func (t *sessionHeaderOutbound) TransformRequest(ctx context.Context, llmReq *ll
 	return httpReq, nil
 }
 
+// SupportsDelegatedHTTPExecutor forwards the wrapped transport capability.
+func (t *sessionHeaderCustomizedOutbound) SupportsDelegatedHTTPExecutor() bool {
+	delegated, ok := t.customizer.(pipeline.DelegatedHTTPExecutor)
+	return ok && delegated.SupportsDelegatedHTTPExecutor()
+}
+
 // CustomizeExecutor forwards executor customization to the wrapped outbound.
 func (t *sessionHeaderCustomizedOutbound) CustomizeExecutor(executor pipeline.Executor) pipeline.Executor {
 	return t.customizer.CustomizeExecutor(executor)

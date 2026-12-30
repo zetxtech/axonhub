@@ -96,6 +96,11 @@ func NewOutboundTransformerWithConfig(config *Config) (*OutboundTransformer, err
 	}, nil
 }
 
+// SupportsDelegatedHTTPExecutor is true only for the ordinary HTTP wrapper.
+func (t *OutboundTransformer) SupportsDelegatedHTTPExecutor() bool {
+	return t != nil && t.config != nil && t.config.Transport != TransportWebSocket
+}
+
 func (t *OutboundTransformer) CustomizeExecutor(executor pipeline.Executor) pipeline.Executor {
 	if t == nil || t.config == nil {
 		return executor

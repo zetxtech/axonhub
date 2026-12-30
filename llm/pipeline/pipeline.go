@@ -57,6 +57,15 @@ type ChannelCustomizedExecutor interface {
 	CustomizeExecutor(Executor) Executor
 }
 
+// DelegatedHTTPExecutor guarantees that customization only wraps the supplied
+// HTTP executor, without using another transport or destination, bypassing its
+// policy, or retrying requests. An authorized diagnostic can use this capability
+// without knowing the provider's protocol.
+type DelegatedHTTPExecutor interface {
+	ChannelCustomizedExecutor
+	SupportsDelegatedHTTPExecutor() bool
+}
+
 // ResponseTimeoutProvider lets an outbound transformer override the pipeline
 // response timeouts for the current attempt. It is how per-channel timeout
 // settings are applied: the outbound transformer knows which channel is

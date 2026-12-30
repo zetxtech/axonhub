@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -436,27 +435,7 @@ func (hc *HttpClient) DoStream(ctx context.Context, request *Request) (streams.S
 		}
 	}
 
-	decoderFactory := request.StreamDecoder
-	if decoderFactory == nil {
-		contentType := rawResp.Header.Get("Content-Type")
-		var exists bool
-		if contentType == "" {
-			contentType = "text/event-stream" // Default to SSE
-		}
-
-		// Try to get a registered decoder for the content type
-		decoderFactory, exists = GetDecoder(contentType)
-		if !exists {
-			if mediaType, _, err := mime.ParseMediaType(contentType); err == nil {
-				decoderFactory, exists = GetDecoder(mediaType)
-			}
-		}
-		if !exists {
-			slog.DebugContext(ctx, "no decoder found for content type, using default SSE", slog.String("content_type", contentType))
-			decoderFactory = NewDefaultSSEDecoder
-		}
-	}
-
+	decoderFactory := ResolveStreamDecoder(request, rawResp.Header.Get("Content-Type"))
 	stream := decoderFactory(streamCtx, rawResp.Body)
 	responseHeaders := make(http.Header)
 	if value := rawResp.Header.Get("X-Codex-Turn-State"); value != "" {

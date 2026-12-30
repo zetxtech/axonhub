@@ -91,7 +91,7 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 	body := func(id int) map[string]any {
 		return map[string]any{"channelProbe": map[string]any{
 			"channelID": fmt.Sprintf("gid://axonhub/Channel/%d", id), "key": "synthetic-key",
-			"body": `{"model":"model-test","messages":[{"role":"user","content":"Say OK"}],"max_tokens":8}`,
+			"body": `{"model":"model-test","messages":[{"role":"user","content":"Say OK"}],"max_tokens":16}`,
 		}}
 	}
 	chat := create(channel.TypeOpenai)
@@ -263,7 +263,7 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 	// Direct IDs hidden from normal routing remain valid for an explicit channel test.
 	for _, model := range []string{"actual-test", "actual-test-obsolete"} {
 		req := body(custom)
-		req["channelProbe"].(map[string]any)["body"] = fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"Say OK"}],"max_tokens":8}`, model)
+		req["channelProbe"].(map[string]any)["body"] = fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"Say OK"}],"max_tokens":16}`, model)
 		code, payload, raw = fx.postFetch(fx.writerToken, "acme.probe", req, "")
 		if model == "actual-test" {
 			require.Equal(t, http.StatusOK, code, raw)

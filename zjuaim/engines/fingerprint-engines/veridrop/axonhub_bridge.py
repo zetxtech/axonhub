@@ -14,7 +14,7 @@ from relay_detector.core.models import ExecutionConfig, Mode, DetectorResult
 from relay_detector.core.scorer import compute_total, effective_verdict, fatal_run_error
 from relay_detector.protocols.openai.client import OpenAIAPIError, _sanitize_body
 from relay_detector.protocols.openai.detectors import build_all
-from relay_detector.protocols.openai.protocol_templates import validate_openai_payload
+from relay_detector.protocols.openai import protocol_templates as native_templates
 from relay_detector.protocols.openai.baseline import extract_openai_features, sanitize_openai_headers
 
 
@@ -23,6 +23,13 @@ MAX_PROBES = 48
 JOB_SECONDS = 600
 MAX_BODY = 350_000
 JOBS = {}
+# Discover the upstream verifier's actual native templates. This registry is
+# evidence capability only: all generation transports use the same behavior suite.
+NATIVE_TEMPLATES = {
+    f"openai/{template.wire_api}": template
+    for template in vars(native_templates).values()
+    if isinstance(template, native_templates.ProtocolTemplate)
+}
 
 @app.middleware("http")
 async def bound_bridge_body(request: Request, call_next):
@@ -85,7 +92,7 @@ class Job:
         self.stop = None
         self.native = []
         self.task = None
-        self.converted = False
+        self.native_template = NATIVE_TEMPLATES.get(cfg.api_format)
         self.detector = ""
         self.base_url = "axonhub-selected-channel"
 
@@ -115,18 +122,22 @@ class Job:
         return reply
 
     def observe(self, reply):
-        wire_api = {"openai/chat_completions": "chat_completions", "openai/responses": "responses"}.get(self.cfg.api_format)
-        if not wire_api:
+        template = self.native_template
+        if template is None:
             return
         native = obj(reply.raw)
-        # Responses' completed event contains a real provider response, not an
-        # object assembled by the gateway. There is no equivalent Chat object.
-        if native is None and wire_api == "responses":
-            native = next((event.get("response") for event in events(reply.raw)
-                           if event.get("type") == "response.completed" and isinstance(event.get("response"), dict)), None)
+        # A streamed provider may include an original completed response object.
+        # Do not synthesize one or validate an unrelated compatibility envelope.
+        if native is None:
+            for event in events(reply.raw):
+                candidates = [event, *(v for v in event.values() if isinstance(v, dict))]
+                for candidate in candidates:
+                    if candidate.get("object") == template.response_object:
+                        native = candidate
         if native is None:
             return
-        validation = validate_openai_payload(wire_api, native, request_model=self.cfg.model).to_dict()
+        wire_api = template.wire_api
+        validation = native_templates.validate_openai_payload(wire_api, native, request_model=self.cfg.model).to_dict()
         safe_headers = sanitize_openai_headers(httpx.Headers(reply.headers))
         try:
             features = extract_openai_features(wire_api, native, safe_headers)
@@ -138,12 +149,12 @@ class Job:
         body["stream"] = False
         reply = await self.exchange(body)
         self.observe(reply)
-        raw = obj(reply.raw)
-        if self.cfg.api_format == "openai/chat_completions" and raw is not None:
+        response = obj(reply.normalized)
+        if self.detector == "token_billing":
+            raw = obj(reply.raw)
+            if raw is None or self.native_template is None or raw.get("object") != self.native_template.response_object:
+                raise ValueError("native billing evidence unavailable")
             response = raw
-        else:
-            self.converted = True
-            response = obj(reply.normalized)
         if response is None:
             raise ValueError("gateway could not decode the channel response")
         return body, response, httpx.Headers(sanitize_openai_headers(httpx.Headers(reply.headers))), reply.latency_ms
@@ -154,11 +165,7 @@ class Job:
         self.observe(reply)
         # AxonHub already captures the full response. No per-token timestamps
         # can be recovered, so no TTFT result is produced from these chunks.
-        if self.cfg.api_format == "openai/chat_completions" and "data:" in reply.raw:
-            stream = reply.raw
-        else:
-            self.converted = True
-            stream = reply.normalized
+        stream = reply.raw if self.detector == "token_billing" else reply.normalized
         found = False
         for chunk in events(stream):
             found = True
@@ -170,7 +177,7 @@ class Job:
         fmt = self.cfg.api_format
         if not self.native:
             return DetectorResult(name="protocol", display_name="原生协议规范性", status="skip", score=0, weight=15,
-                details={"skip_reason": "No original OpenAI Chat/Responses response was available for the native template"})
+                details={"skip_reason": "No applicable native template or original complete provider envelope was available"})
         score = sum(item["validation"]["score"] for item in self.native) / len(self.native)
         issues = [issue for item in self.native for issue in item["validation"]["issues"]]
         critical = sum(issue.get("severity") == "critical" for issue in issues)
@@ -181,7 +188,7 @@ class Job:
     async def run(self):
         results = []
         cfg = ExecutionConfig.for_mode(Mode.FULL, max_concurrent=1)
-        native_chat = self.cfg.api_format == "openai/chat_completions"
+        native_chat_billing = self.native_template is not None and self.native_template.response_object == "chat.completion"
         try:
             for d in build_all():
                 d.config = cfg
@@ -197,14 +204,14 @@ class Job:
                 if d.name == "long_context":
                     results.append(d.skip("long-context-not-requested"))
                     continue
-                if d.name == "token_billing" and (not native_chat or self.converted or self.cfg.stream_policy in ("require", "forbid")):
+                if d.name == "token_billing" and (not native_chat_billing or self.cfg.stream_policy in ("require", "forbid")):
                     results.append(d.skip("native Chat Completions usage fingerprint not applicable"))
                     continue
                 if d.name == "integrity" and self.cfg.stream_policy in ("require", "forbid"):
                     results.append(d.skip("channel requires or forbids streaming; independent modes unavailable"))
                     continue
                 r = await d._timed_run(self, self.cfg.model)
-                if d.name == "function_calling" and not native_chat and r.status in ("pass", "fail"):
+                if d.name == "function_calling" and r.status in ("pass", "fail"):
                     # The original detector also scores Chat-specific IDs and
                     # the Chat-envelope type. Neither is a model behavior.
                     checks = r.details.get("sub_checks", {})
@@ -216,7 +223,7 @@ class Job:
                         r.score, r.status = 0, "fail"
                     r.details["sub_checks"] = {k: checks[k] for k in semantic if k in checks}
                     r.details["excluded_checks"] = ["id_prefix", "type"]
-                r.details["evidence"] = "native_chat_or_gateway_view" if native_chat else "gateway_compatibility"
+                r.details["evidence"] = "original_provider_response" if d.name == "token_billing" else "gateway_compatibility"
                 if self.stop:
                     r = d.skip(self.stop)
                 results.append(r)
@@ -226,9 +233,9 @@ class Job:
             score = compute_total(valid) if valid and not run_error else None
             verdict = effective_verdict(score, valid) if score is not None else "unknown"
             self.result = {"verdict": verdict, "total_score": score, "score_scope": "applicable_checks",
-                "suite": "native_chat" if native_chat and not self.converted else "channel_compatibility",
+                "suite": "shared_generation_behavior",
                 "api_format": self.cfg.api_format, "tier_title": "AxonHub 渠道兼容性与原生协议证据",
-                "tier_message": "适用项得分；行为检查使用 AxonHub 统一响应。原生 OpenAI 协议项仅验证实际上游报文；不将转换结果或未运行项作为原生指纹。未运行完整加密签名或长上下文检测。",
+                "tier_message": "适用项得分；行为检查使用 AxonHub 统一响应。适用的原生协议模板仅验证实际上游报文；不将转换结果或未运行项作为原生指纹。未运行完整加密签名或长上下文检测。",
                 "run_error": run_error, "results": [r.model_dump(mode="json") for r in results],
                 "performance": {"request_count": self.count, "ttft_ms": None}}
         except asyncio.CancelledError:

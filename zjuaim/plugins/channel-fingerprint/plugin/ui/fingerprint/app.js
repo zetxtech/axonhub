@@ -790,7 +790,7 @@ async function runLocal(run) {
   const baseline = await chatRequest(
     run,
     model,
-    { messages: [{ role: "user", content: BASELINE_TEXT }], max_tokens: 8, temperature: 0 },
+    { messages: [{ role: "user", content: BASELINE_TEXT }], max_tokens: 16, temperature: 0 },
   );
   if (!baseline.ok) {
     setStep("baseline", "fail", transportErrorNote(baseline));
@@ -844,7 +844,7 @@ async function runLocal(run) {
           model,
           {
             messages: [{ role: "user", content: BASELINE_TEXT + "\n" + probe.text }],
-            max_tokens: 8,
+            max_tokens: 16,
             temperature: 0,
           },
         );
@@ -940,7 +940,6 @@ async function runLocal(run) {
   }
 
   if (run.structureProbe) {
-    if (run.apiFormat !== "openai/chat_completions") run.plan.logprobs = false;
     await runStructureProbes(run, evidence, samples);
   } else {
     setStep("tools", "skip", "已关闭");
@@ -1000,26 +999,14 @@ async function runLocal(run) {
     );
   }
 
-  // 响应完整性：OpenAI 兼容响应的标准字段集合。
-  const completenessIssues = [];
+  // All generation endpoints are evaluated through the same canonical pipeline.
+  // Original envelope validation belongs to the corresponding native template.
   const format = baseline.apiFormat;
-  if (String(baseline.headers?.["content-type"] ?? "").includes("text/event-stream")) {
-    // The configured channel can require streaming even for a non-stream probe.
-  } else if (!baseData || typeof baseData !== "object") {
-    completenessIssues.push("响应不是 JSON 对象");
-  } else if (format === "openai/chat_completions") {
-    if (!baseData.id || baseData.object !== "chat.completion" || !baseData.choices?.length) completenessIssues.push("缺少 Chat Completions 标准字段");
-  } else if (format === "openai/responses") {
-    if (!baseData.id || baseData.object !== "response" || !Array.isArray(baseData.output)) completenessIssues.push("缺少 Responses 标准字段");
-  } else if (format === "anthropic/messages") {
-    if (!baseData.id || baseData.type !== "message" || !Array.isArray(baseData.content)) completenessIssues.push("缺少 Messages 标准字段");
-  } else if (format === "gemini/contents") {
-    if (!Array.isArray(baseData.candidates)) completenessIssues.push("缺少 Gemini candidates");
-  }
-  if (completenessIssues.length) {
-    evidence.push(makeEvidence("completeness", "响应完整性", "warn", -0.5, `原始响应：${completenessIssues.join("；")}。`));
+  const canonical = parseJSON(baseline.body);
+  if (!canonical || !Array.isArray(canonical.choices) || !canonical.choices.length) {
+    evidence.push(makeEvidence("completeness", "响应完整性", "warn", -0.5, "AxonHub 未返回完整的统一生成响应。"));
   } else {
-    evidence.push(makeEvidence("completeness", "响应完整性", "info", 0, `原始协议：${format}；响应可由 AxonHub 转换器解析。`));
+    evidence.push(makeEvidence("completeness", "响应完整性", "info", 0, `原始协议：${format}；AxonHub 原生转换流程返回了有效的统一生成响应。`));
   }
 
   // 响应 model 字段：与请求/声称不一致且指向其它家族时值得警惕。
@@ -1067,38 +1054,12 @@ async function runLocal(run) {
   }
 
   const responseID = String(baseData?.id ?? "");
-  if (/^msg_[0-9A-Za-z]{20,}$/.test(responseID)) {
-    if (run.claim === "anthropic") {
-      evidence.push(
-        makeEvidence("resp-id", "响应 ID 形状", "pass", 0.5, `响应 id 为 Anthropic 风格的 ${responseID.slice(0, 24)}…，与声称一致。`),
-      );
-    } else {
-      evidence.push(
-        makeEvidence("resp-id", "响应 ID 形状", "warn", -1, `响应 id 为 Anthropic 风格的 ${responseID.slice(0, 24)}…，与声称的「${groupLabel(run.claim)}」不符（部分中转会重写 id，证据力有限）。`),
-      );
-    }
-  } else if (/^chatcmpl-/.test(responseID) || /^resp_/.test(responseID)) {
-    if (run.claim === "anthropic") {
-      evidence.push(
-        makeEvidence("resp-id", "响应 ID 形状", "warn", -1, `响应 id 为 OpenAI 风格的 ${responseID.slice(0, 24)}…，与 Claude 声称不符（部分中转会重写 id，证据力有限）。`),
-      );
-    } else if (run.claim === "openai") {
-      evidence.push(
-        makeEvidence("resp-id", "响应 ID 形状", "pass", 0.2, `响应 id 为 OpenAI 风格的 ${responseID.slice(0, 24)}…，与声称一致。`),
-      );
-    }
+  if (responseID) {
+    evidence.push(makeEvidence("resp-id", "原始响应 ID", "info", 0, `上游原始 id：${responseID.slice(0, 80)}；该字段由实际协议决定，不单独用于判断模型家族。`));
   }
 
   if (plan.claudeTip && !run.enginesEnabled?.veridrop) {
-    evidence.push(
-      makeEvidence(
-        "engine-tip",
-        "引擎建议",
-        "info",
-        0,
-        "该模型声称 Claude 家族：思维签名验证（加密级）、身份一致性、行为签名、PDF 识别与长上下文真实性属于 Claude 协议套件的深度项，本地快检不覆盖——建议勾选 Veridrop 协议检测引擎执行。",
-      ),
-    );
+    evidence.push(makeEvidence("engine-tip", "引擎建议", "info", 0, "可勾选 Veridrop 检查更多通用行为和适用的原生协议证据。"));
   }
 
   return { evidence, samples, tokenizer, aborted: false };
@@ -1148,9 +1109,8 @@ async function runStructureProbes(run, evidence, samples) {
           argsValid = false;
         }
         if (fnName === "get_time" && argsValid) {
-          const field = run.apiFormat === "openai/responses" ? "function_call" : "工具调用";
-          setStep("tools", "done", `规范返回 ${field}`);
-          evidence.push(makeEvidence("tools", "函数调用", "pass", 1, `上游按相应协议规范返回了 ${field}（函数名与参数 JSON 均正确）。`));
+          setStep("tools", "done", "函数调用有效");
+          evidence.push(makeEvidence("tools", "函数调用", "pass", 1, "统一响应中的函数名与参数 JSON 均正确。"));
         } else {
           setStep("tools", "done", "tool_calls 结构异常");
           evidence.push(
@@ -1222,7 +1182,7 @@ async function runStructureProbes(run, evidence, samples) {
       model,
       {
         messages: [{ role: "user", content: "Say OK" }],
-        max_tokens: 2,
+        max_tokens: 16,
         temperature: 0,
         logprobs: true,
         top_logprobs: 2,
@@ -1239,7 +1199,7 @@ async function runStructureProbes(run, evidence, samples) {
         evidence.push(makeEvidence("logprobs", "logprobs", run.claim === "openai" ? "pass" : "info", run.claim === "openai" ? 0.5 : 0, "上游支持 logprobs 并真实返回。"));
       } else {
         setStep("logprobs", "done", "接受参数但未返回 logprobs");
-        evidence.push(makeEvidence("logprobs", "logprobs", "warn", run.claim === "openai" ? -0.5 : 0, "上游接受了 logprobs 参数，但没有返回 logprobs 数据（可能被中转层剥离）。"));
+        evidence.push(makeEvidence("logprobs", "logprobs", "info", 0, "统一响应未提供 logprobs，当前通道或模型可能不支持该能力。"));
       }
     } else {
       samples.logprobs = truncate(lp.rawBody, 800);
@@ -1255,7 +1215,7 @@ async function runStructureProbes(run, evidence, samples) {
   const err = await chatRequest(
     run,
     `${run.model}-probe-invalid-zzz`,
-    { messages: [{ role: "user", content: "ping" }], max_tokens: 4 },
+    { messages: [{ role: "user", content: "ping" }], max_tokens: 16 },
   );
   if (!err.ok) {
     setStep("error", "skip", err.code === "INVALID_ARGUMENT" ? "该型号未配置，渠道已在本地拒绝请求" : transportErrorNote(err));
@@ -1285,7 +1245,7 @@ async function runStructureProbes(run, evidence, samples) {
   const stream = await chatRequest(
     run,
     model,
-    { messages: [{ role: "user", content: streamPrompt }], max_tokens: 4, temperature: 0, stream: true },
+    { messages: [{ role: "user", content: streamPrompt }], max_tokens: 16, temperature: 0, stream: true },
   );
   if (!stream.ok) {
     setStep("stream", "skip", transportErrorNote(stream));
@@ -1307,7 +1267,7 @@ async function runStructureProbes(run, evidence, samples) {
     const plain = await chatRequest(
       run,
       model,
-      { messages: [{ role: "user", content: streamPrompt }], max_tokens: 4, temperature: 0, stream: false },
+      { messages: [{ role: "user", content: streamPrompt }], max_tokens: 16, temperature: 0, stream: false },
     );
     if (!plain.ok || plain.status < 200 || plain.status >= 300) {
       setStep("stream", "done", `${terminal ? "标准 SSE" : "未收到终止事件"}；非流式对照失败`);
@@ -1987,7 +1947,7 @@ async function run() {
   if (!enginesEnabled.local && (enginesEnabled.dubias || enginesEnabled.veridrop)) {
     setStep("baseline", "run");
     const baseline = await chatRequest(runCtx, model, {
-      messages: [{role:"user",content:BASELINE_TEXT}], max_tokens:8, temperature:0,
+      messages: [{role:"user",content:BASELINE_TEXT}], max_tokens:16, temperature:0,
     });
     accessDenied = runCtx.accessDenied === true;
     baselineFailed = !baseline.ok || baseline.status < 200 || baseline.status >= 300 || !baseline.normalized;

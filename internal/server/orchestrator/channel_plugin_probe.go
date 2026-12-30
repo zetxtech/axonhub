@@ -1,10 +1,9 @@
-// Responsibility: Prepare one channel-native probe through existing channel transformers.
+// Responsibility: Select one authorized channel candidate and execute the native pipeline without routing or persistence.
 // Related files:
-//   internal/server/orchestrator/override.go
-//   internal/server/orchestrator/transform_options.go
-//   internal/server/biz/channel_llm.go
+//   internal/server/orchestrator/select_endpoints.go
+//   internal/server/orchestrator/outbound.go
 //   internal/server/gql/plugin_channel_probe.go
-// Security: the caller owns transport authorization and must not retry another channel.
+//   llm/pipeline/pipeline.go
 
 package orchestrator
 
@@ -20,21 +19,49 @@ import (
 	"github.com/looplj/axonhub/llm/pipeline"
 	"github.com/looplj/axonhub/llm/transformer"
 	"github.com/looplj/axonhub/llm/transformer/openai"
-	"github.com/looplj/axonhub/llm/transformer/openai/responses"
 )
 
 type PreparedChannelProbe struct {
-	Wire            *httpclient.Request
-	Outbound        transformer.Outbound
-	Inbound         transformer.Inbound
-	Format          llm.APIFormat
-	RequestedStream bool
+	Format   llm.APIFormat
+	raw      *httpclient.Request
+	inbound  transformer.Inbound
+	outbound *probeOutbound
 }
 
-// PrepareChannelProbe is intentionally limited to a text-generation endpoint
-// on the selected channel. It reuses the model mapping, per-model endpoint
-// settings, transform options and channel override middlewares; it does not
-// enter the router, persistence, automatic retry or billing middleware.
+// probeOutbound uses the production candidate request transformer, but keeps
+// response conversion and HTTP execution detached from persistence, retries,
+// channel health updates and unconstrained transport customization.
+type probeOutbound struct {
+	transformer.Outbound
+	request *PersistentOutboundTransformer
+	custom  pipeline.DelegatedHTTPExecutor
+}
+
+func (o *probeOutbound) TransformRequest(ctx context.Context, req *llm.Request) (*httpclient.Request, error) {
+	o.request.state.LlmRequest = req
+	return o.request.TransformRequest(ctx, req)
+}
+
+func (o *probeOutbound) CustomizeExecutor(executor pipeline.Executor) pipeline.Executor {
+	if o.custom != nil {
+		return o.custom.CustomizeExecutor(executor)
+	}
+	return executor
+}
+
+func (p *PreparedChannelProbe) Process(ctx context.Context, executor pipeline.Executor) (*pipeline.Result, error) {
+	return pipeline.NewFactory(executor).Pipeline(p.inbound, p.outbound,
+		pipeline.WithRetriesDisabled(),
+		pipeline.WithMiddlewares(
+			applyOverrideRequestBody(p.outbound.request),
+			applyOverrideRequestHeaders(p.outbound.request),
+			finalizeTransportRequest(p.outbound.request),
+		),
+	).Process(ctx, p.raw)
+}
+
+// PrepareChannelProbe resolves the same model entry, request capability and
+// endpoint selector as the normal gateway, then fixes exactly one candidate.
 func PrepareChannelProbe(ctx context.Context, ch *biz.Channel, payload []byte) (*PreparedChannelProbe, error) {
 	if ch == nil || ch.Channel == nil || ch.RealtimeOnly() {
 		return nil, fmt.Errorf("channel has no supported text HTTP endpoint")
@@ -49,12 +76,8 @@ func PrepareChannelProbe(ctx context.Context, ch *biz.Channel, payload []byte) (
 	if err != nil {
 		return nil, fmt.Errorf("invalid probe request")
 	}
-	requestedStream := req.Stream != nil && *req.Stream
-	if ch.Policies.Stream == objects.CapabilityPolicyForbid && requestedStream {
+	if ch.Policies.Stream == objects.CapabilityPolicyForbid && req.Stream != nil && *req.Stream {
 		return nil, fmt.Errorf("channel policy does not permit streaming")
-	}
-	if ch.Policies.Stream == objects.CapabilityPolicyRequire {
-		req.Stream = new(true)
 	}
 	originalModel := req.Model
 	entry, ok := ch.GetModelEntries()[originalModel]
@@ -67,75 +90,39 @@ func PrepareChannelProbe(ctx context.Context, ch *biz.Channel, payload []byte) (
 	if req.RequestType != llm.RequestTypeChat || !allowsChannelModelForRequest(ch, entry, req.RequestType) {
 		return nil, fmt.Errorf("channel model has no supported text HTTP endpoint")
 	}
-	req.Model = entry.ActualModel
 	endpoints := ch.ResolveEndpoints()
-	if forced := forcedAPIFormatsForCandidate(ch, []biz.ChannelModelEntry{entry}, originalModel); len(forced) > 0 {
+	forced := forcedAPIFormatsForCandidate(ch, []biz.ChannelModelEntry{entry}, originalModel)
+	if len(forced) > 0 {
 		endpoints = FilterEndpointsByAPIFormats(endpoints, forced)
 	}
-	// The normal gateway owns its request-type capability table; the probe
-	// only adds the existing single-request HTTP transport boundary.
-	capable := llm.CapableAPIFormats(req.RequestType)
-	var format llm.APIFormat
-	for _, endpoint := range endpoints {
-		if _, ok := capable[endpoint.APIFormat]; !ok {
-			continue
-		}
-		if endpoint.APIFormat == llm.APIFormatOpenAIResponseWebSocket.String() || endpoint.Transport == objects.ChannelEndpointTransportWebSocket {
-			continue
-		}
-		format = llm.APIFormat(endpoint.APIFormat)
-		break
-	}
-	if format == "" {
+	format := selectEndpointAPIFormat(ctx, ch, endpoints, req, len(forced) > 0)
+	if _, ok := llm.CapableAPIFormats(req.RequestType)[format]; !ok {
 		return nil, fmt.Errorf("channel has no supported text HTTP endpoint")
 	}
-	out, err := biz.BuildOutboundByAPIFormat(ch, format.String())
+	for _, endpoint := range endpoints {
+		if endpoint.APIFormat == format && endpoint.Transport == objects.ChannelEndpointTransportWebSocket {
+			return nil, fmt.Errorf("channel requires a transport outside the plugin HTTP grant")
+		}
+	}
+	out, err := biz.BuildOutboundByAPIFormat(ch, format)
 	if err != nil {
 		return nil, fmt.Errorf("channel endpoint transformer is unavailable")
 	}
+	var custom pipeline.DelegatedHTTPExecutor
 	if _, customized := out.(pipeline.ChannelCustomizedExecutor); customized {
-		// The ordinary HTTP Responses adapter only finalizes the prepared HTTP
-		// request. Its WebSocket sibling and other custom executors are not
-		// safe to run through this single-request HTTP capability.
-		if _, ordinaryResponses := out.(*responses.OutboundTransformer); !ordinaryResponses || out.APIFormat() != llm.APIFormatOpenAIResponse {
-			return nil, fmt.Errorf("channel requires a special transport outside the plugin HTTP grant")
+		delegated, ok := out.(pipeline.DelegatedHTTPExecutor)
+		if !ok || !delegated.SupportsDelegatedHTTPExecutor() {
+			return nil, fmt.Errorf("channel requires a transport outside the plugin HTTP grant")
 		}
+		custom = delegated
 	}
-
-	req = applyTransformOptions(req, ch.Settings)
-	req = applyReasoningEffortMapping(req, ch.Settings)
-	// Responses requires at least 16 output tokens. No alternate protocol is
-	// attempted when the selected provider rejects an input.
-	if format == llm.APIFormatOpenAIResponse {
-		if req.MaxCompletionTokens != nil && *req.MaxCompletionTokens < 16 {
-			req.MaxCompletionTokens = new(int64(16))
-		}
-		if req.MaxTokens != nil && *req.MaxTokens < 16 {
-			req.MaxTokens = new(int64(16))
-		}
-	}
-	wire, err := out.TransformRequest(ctx, req)
-	if err != nil || wire == nil {
-		return nil, fmt.Errorf("channel request transformer rejected the probe")
-	}
+	candidate := &ChannelModelsCandidate{Channel: ch, APIFormat: format, Models: []biz.ChannelModelEntry{entry}}
 	state := &PersistenceState{
 		OriginalModel: originalModel, LlmRequest: req, RawRequest: raw,
-		CurrentCandidate: &ChannelModelsCandidate{Channel: ch, APIFormat: format.String()},
+		CurrentCandidate:        candidate,
+		ChannelModelsCandidates: []*ChannelModelsCandidate{candidate},
 	}
-	current := &PersistentOutboundTransformer{state: state}
-	wire, err = applyOverrideRequestBody(current).OnOutboundRawRequest(ctx, wire)
-	if err != nil {
-		return nil, fmt.Errorf("channel body override rejected the probe")
-	}
-	wire, err = applyOverrideRequestHeaders(current).OnOutboundRawRequest(ctx, wire)
-	if err != nil {
-		return nil, fmt.Errorf("channel header override rejected the probe")
-	}
-	if finalize, ok := out.(transformer.TransportRequestFinalizer); ok {
-		wire = finalize.FinalizeTransportRequest(wire)
-	}
-	if wire == nil || wire.Method != http.MethodPost {
-		return nil, fmt.Errorf("unsupported channel probe method")
-	}
-	return &PreparedChannelProbe{Wire: wire, Outbound: out, Inbound: inbound, Format: format, RequestedStream: requestedStream}, nil
+	current := &PersistentOutboundTransformer{state: state, wrapped: out}
+	return &PreparedChannelProbe{Format: llm.APIFormat(format), raw: raw, inbound: inbound,
+		outbound: &probeOutbound{Outbound: out, request: current, custom: custom}}, nil
 }
