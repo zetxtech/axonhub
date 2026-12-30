@@ -21,13 +21,13 @@ AxonHub 插件：一键探测某个渠道 + 某个模型的真伪。页面在控
 支持 API Key 类型的 OpenAI Chat Completions、Responses、Anthropic Messages、Gemini 等文本 HTTP 渠道。
 沿用插件已有渠道授权和 HTTPS 网络授权，不跨渠道回退，收到 401/403 即停止。需要特殊签名、隐藏 OAuth
 凭据或专用连接器的渠道，以及非文本服务，不运行该文本探针。
-Dubias/Veridrop 的外部引擎仍使用各自支持的接口；未适配的原生协议明确跳过。
+Dubias 的题目与评分由自托管引擎提供，采样通过 AxonHub 同一原生渠道执行，支持 Chat Completions、Responses、Messages、Gemini Contents 等，保留原模型映射、请求覆盖和网络配置；引擎不接收渠道密钥或 URL。Veridrop 的完整 OpenAI/Gemini 兼容协议套件仍要求 Chat Completions 原生端点，Responses-only 等渠道明确标注不适用，不探测其他协议。
 
-本地测试（不访问任何上游）：`node zjuaim/plugins/channel-fingerprint/tests/channel-probe.test.cjs`。
+本地测试（不访问任何上游）：`node zjuaim/plugins/channel-fingerprint/tests/channel-probe.test.cjs` 与 `node zjuaim/plugins/channel-fingerprint/tests/dubias-native-probe.test.cjs`。
 
 - 插件本身**不执行**服务器侧检测：它是连接器，负责编排探针、渲染报告、存 KV。
 - `Dubias` 与 `Veridrop` 是**独立部署的服务**（各自一个 docker 服务，独立于 AxonHub 与本仓库）。
-  插件只把探测请求发到配置的地址，**引擎不可用时本地快检照常**，报告里标注该段不可用。
+  Dubias 的样本由宿主收集，评分服务只接收题目回答；Veridrop 使用自身支持的检测接口。**引擎不可用时本地快检照常**，报告里标注该段不可用。
 - 引擎地址在插件配置里改（`dubiasURL` / `veridropURL`，留空用默认）；插件页「检测引擎」处会显示
   当前生效的两个地址及其来源（插件配置 / 默认）。默认指向生产实例的
   `https://aiapi.zjuaim.com/fp-dubias` 与 `/fp-veridrop`；部署到其它实例时改成自己的地址。

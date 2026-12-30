@@ -224,7 +224,9 @@ export type PluginFetchCall = {
   headers?: Record<string, string>;
   body?: string;
 } | {
-  channelProbe: { channelID: string; key: string; body: string };
+  channelProbe: { channelID: string; key: string; body: string; background?: boolean };
+} | {
+  channelProbeJob: string;
 };
 
 export interface PluginFetchResult {
@@ -256,14 +258,20 @@ function stringRecord(value: unknown): Record<string, string> | null {
 // Keeps only the outbound fields. Identity in the message cannot override the frame.
 export function pluginFetchCallParams(params: Record<string, unknown> | null): PluginFetchCall | null {
   if (!params) return null;
+  if (params.channelProbeJob !== undefined) {
+    if (typeof params.channelProbeJob !== 'string' || !params.channelProbeJob || params.channelProbe !== undefined ||
+      params.url !== undefined || params.method !== undefined || params.headers !== undefined || params.body !== undefined) return null;
+    return { channelProbeJob: params.channelProbeJob };
+  }
   if (params.channelProbe !== undefined) {
     const probe = params.channelProbe;
     if (!isRecord(probe) || params.url !== undefined || params.method !== undefined ||
       params.headers !== undefined || params.body !== undefined ||
       typeof probe.channelID !== 'string' || !probe.channelID ||
       typeof probe.key !== 'string' || !probe.key ||
-      typeof probe.body !== 'string' || !probe.body) return null;
-    return { channelProbe: { channelID: probe.channelID, key: probe.key, body: probe.body } };
+      typeof probe.body !== 'string' || !probe.body ||
+      (probe.background !== undefined && typeof probe.background !== 'boolean')) return null;
+    return { channelProbe: { channelID: probe.channelID, key: probe.key, body: probe.body, ...(probe.background === true ? { background: true } : {}) } };
   }
   if (typeof params.url !== 'string' || params.url === '') return null;
   const call: Extract<PluginFetchCall, { url: string }> = { url: params.url };

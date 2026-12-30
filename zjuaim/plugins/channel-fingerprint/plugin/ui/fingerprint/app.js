@@ -5,7 +5,7 @@
 //   plugin/manifest.json
 // 注意事项:
 //   本地探针经宿主 axonhub.fetch 直连上游（15 秒/请求限制）。
-//   Dubias/Veridrop 经服务器侧引擎执行（提交+轮询，密钥仅在内存中使用，不落盘）。
+//   Dubias 样本走宿主原生渠道；评分服务只接收数字回答。Veridrop 经服务器侧引擎执行。
 //   报告写入插件 KV（namespace=reports），密钥绝不写入记录。
 
 import DATASET from "./dataset.js";
@@ -17,8 +17,6 @@ const MATCH_THRESHOLD = DATASET.matchThreshold;
 const UNKNOWN_THRESHOLD = DATASET.unknownThreshold;
 const DEFAULT_DUBIAS_URL = "https://aiapi.zjuaim.com/fp-dubias";
 const DEFAULT_VERIDROP_URL = "https://aiapi.zjuaim.com/fp-veridrop";
-const DUBIAS_POLL_MS = 3000;
-const DUBIAS_TIMEOUT_MS = 300000;
 const VERIDROP_POLL_MS = 4000;
 const VERIDROP_TIMEOUT_MS = 420000;
 
@@ -617,7 +615,7 @@ async function bridgeFetch(url, { method = "GET", headers = {}, body } = {}) {
   }
 }
 
-async function chatRequest(run, model, payload) {
+async function chatRequest(run, model, payload, background = false) {
   const { channel, key } = run;
   if (run.accessDenied) return { ok: false, code: "ACCESS_DENIED", message: "本次检测已停止" };
   if (typeof axonhub.fetchChannel !== "function") {
@@ -626,7 +624,23 @@ async function chatRequest(run, model, payload) {
   const started = performance.now();
   try {
     const requestModel = model === run.model ? (run.requestModel || model) : model;
-    const result = await axonhub.fetchChannel(channel.id, key, JSON.stringify({ model: requestModel, ...payload }));
+    let result = await axonhub.fetchChannel(channel.id, key, JSON.stringify({ model: requestModel, ...payload }), background);
+    if (background) {
+      const jobID = parseJSON(result.body)?.jobID;
+      if (result.status !== 202 || !jobID || typeof axonhub.pollChannelProbe !== "function") {
+        return { ok: false, code: "INVALID_STATE", message: "请更新 AxonHub 渠道异步检测接口。" };
+      }
+      const deadline = Date.now() + 135000;
+      while (Date.now() < deadline) {
+        await sleep(1000);
+        const poll = await axonhub.pollChannelProbe(jobID);
+        if (poll.status === 202) continue;
+        result = parseJSON(poll.body)?.result;
+        if (poll.status !== 200 || !result) return { ok: false, code: "INVALID_STATE", message: "渠道采样结果无效。" };
+        break;
+      }
+      if (result.status === 202) return { ok: false, code: "TIMEOUT", message: "渠道采样超时。" };
+    }
     if (result.status === 401 || result.status === 403) run.accessDenied = true;
     return {
       ok: true,
@@ -720,6 +734,8 @@ function buildSteps(plan) {
     for (const step of LOCAL_STEPS) {
       if (localStepEnabled(step.id, plan)) defs.push(step);
     }
+  } else if (dubias || veridrop) {
+    defs.push(...LOCAL_STEPS.slice(0,2));
   }
   if (dubias) defs.push(...DUBIAS_STEPS);
   if (veridrop) defs.push(...VERIDROP_STEPS);
@@ -1342,64 +1358,68 @@ function dubiasMatchesClaim(claim, result) {
 
 async function runDubias(run) {
   const svc = (state.config.dubiasURL || DEFAULT_DUBIAS_URL).replace(/\/+$/, "");
-  const { channel, key, model } = run;
+  const { key, model } = run;
   if (!key) {
     setStep("dubias", "fail", "无可用密钥");
     return { ran: false, note: "渠道没有可用密钥，无法调用 Dubias 引擎。" };
   }
-  const base = resolveExternalChatBase(channel);
-  if (!/^https:\/\//i.test(base)) {
-    setStep("dubias", "skip", "http 内网地址");
-    return { ran: false, note: "该渠道地址不是 https，服务器引擎无法直连。" };
-  }
-
-  setStep("dubias", "run", "提交任务…");
-  const submit = await bridgeFetch(`${svc}/detect`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ baseUrl: base, apiKey: key, model, api: "chat_completions" }),
-  });
-  if (!submit.ok || submit.status < 200 || submit.status >= 300) {
-    const note = submit.ok ? `引擎返回 HTTP ${submit.status}: ${truncate(submit.body, 200)}` : transportErrorNote(submit);
+  if (typeof axonhub.pollChannelProbe !== "function") {
+    const note = "AxonHub 渠道异步检测接口尚未更新";
     setStep("dubias", "fail", note);
     return { ran: false, note };
   }
-  const { job_id: jobID } = parseJSON(submit.body) ?? {};
-  if (!jobID) {
-    setStep("dubias", "fail", "引擎未返回 job_id");
-    return { ran: false, note: "引擎未返回 job_id。" };
+  setStep("dubias", "run", "生成采样题目…");
+  const challengeResponse = await bridgeFetch(`${svc}/challenges`);
+  const challenges = challengeResponse.ok && challengeResponse.status === 200 ? parseJSON(challengeResponse.body)?.challenges : null;
+  if (!Array.isArray(challenges) || challenges.length !== 3 ||
+      challenges.some(c => !c || typeof c.prompt !== "string" || !c.prompt || c.prompt.length > 4000 ||
+        !Number.isSafeInteger(c.expected_count) || c.expected_count < 292 || c.expected_count > 332) ||
+      new Set(challenges.map(c => c.expected_count)).size !== 3) {
+    const note = "Dubias 引擎没有返回有效的采样题目，请更新引擎。";
+    setStep("dubias", "fail", note);
+    return { ran: false, note };
   }
-
-  const started = Date.now();
-  let status = null;
-  while (Date.now() - started < DUBIAS_TIMEOUT_MS) {
-    await sleep(DUBIAS_POLL_MS);
-    const poll = await bridgeFetch(`${svc}/status/${jobID}`);
-    if (!poll.ok || poll.status >= 300) continue;
-    status = parseJSON(poll.body);
-    if (!status) continue;
-    const progress = Array.isArray(status.progress) ? status.progress : [];
-    const doneCount = progress.filter((p) => p && ["complete", "truncated", "failed", "cancelled"].includes(p.state)).length;
-    const counts = progress.map((p) => (p ? `${p.count ?? 0}/${p.expected_count ?? "?"}` : "…")).join(" ");
-    setStep("dubias", "run", `${status.status} · ${doneCount}/3 采样${counts ? " · " + counts : ""}`);
-    if (status.status === "done") break;
+  const outputs = [];
+  let samplingError = null;
+  for (let i = 0; i < challenges.length; i++) {
+    const challenge = challenges[i];
+    setStep("dubias", "run", `渠道采样 ${i + 1}/3 · ${run.apiFormat}`);
+    const sample = await chatRequest(run, model, {
+      messages: [{role: "user", content: challenge.prompt}], max_tokens: 8192, stream: true,
+    }, true);
+    if (run.accessDenied || sample.status === 401 || sample.status === 403) {
+      const note = "上游拒绝访问，本次停止检测";
+      setStep("dubias", "fail", note);
+      return { ran: false, note };
+    }
+    if (!sample.ok || sample.status < 200 || sample.status >= 300 || sample.apiFormat !== run.apiFormat) {
+      samplingError = !sample.ok ? (sample.code === "TIMEOUT" ? "渠道采样超时" : transportErrorNote(sample)) : sample.apiFormat !== run.apiFormat ? "渠道原生协议发生变化" : `渠道 HTTP ${sample.status}`;
+      if (!sample.ok || sample.status === 429 || sample.apiFormat !== run.apiFormat) break;
+      continue;
+    }
+    const content = collectStreamText(sample.body) || contentOf(sample.body);
+    if (content) outputs.push({text: content.slice(0,16384), expected_count: challenge.expected_count});
   }
-  if (!status || status.status !== "done") {
-    setStep("dubias", "fail", "超时");
-    return { ran: false, note: "Dubias 引擎在预算内未完成（慢渠道生成数字串耗时较长）。" };
+  if (!outputs.length) {
+    const note = samplingError || "渠道没有返回可评分的数字样本";
+    setStep("dubias", "fail", note);
+    return { ran: false, note };
   }
-
-  const resultResp = await bridgeFetch(`${svc}/result/${jobID}`);
-  if (!resultResp.ok || resultResp.status >= 300) {
-    setStep("dubias", "fail", "取结果失败");
-    return { ran: false, note: "Dubias 引擎结果读取失败。" };
+  setStep("dubias", "run", `评分 ${outputs.length}/3 样本…`);
+  const scored = await bridgeFetch(`${svc}/analyze`, {
+    method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({outputs}),
+  });
+  if (!scored.ok || scored.status !== 200) {
+    const note = scored.ok ? `引擎返回 HTTP ${scored.status}` : transportErrorNote(scored);
+    setStep("dubias", "fail", note);
+    return {ran:false,note};
   }
-  const result = parseJSON(resultResp.body) ?? {};
+  const result = parseJSON(scored.body) ?? {};
+  if (!result.error && samplingError) result.error = samplingError;
   const analysis = result.analysis;
 
   const section = {
     ran: true,
-    jobID,
     builtAt: result.built_at ?? null,
     error: result.error ?? null,
     samples: Array.isArray(result.samples) ? result.samples : [],
@@ -1975,14 +1995,25 @@ async function run() {
     };
   }
 
-  // External engines use different protocol suites, not an alternate route for denied requests.
+  // Each engine uses the already verified native protocol; failed baselines never trigger another route.
+  let baselineFailed = enginesEnabled.local && engines.local?.aborted;
+  if (!enginesEnabled.local && (enginesEnabled.dubias || enginesEnabled.veridrop)) {
+    setStep("baseline", "run");
+    const baseline = await chatRequest(runCtx, model, {
+      messages: [{role:"user",content:BASELINE_TEXT}], max_tokens:8, temperature:0,
+    });
+    accessDenied = runCtx.accessDenied === true;
+    baselineFailed = !baseline.ok || baseline.status < 200 || baseline.status >= 300 || !baseline.normalized;
+    if (baselineFailed) setStep("baseline","fail",accessDenied ? "上游拒绝访问" : baseline.ok ? `HTTP ${baseline.status}` : transportErrorNote(baseline));
+    else {
+      runCtx.apiFormat = baseline.apiFormat;
+      setStep("baseline","done",`HTTP 200 · ${baseline.apiFormat}`);
+    }
+  }
   const unavailableEngine = accessDenied
     ? "上游拒绝访问，本次停止检测"
-    : enginesEnabled.local && engines.local?.aborted
-      ? "连通性基线未通过，本次停止检测"
-      : (!resolveExternalChatBase(channel) || (runCtx.apiFormat && runCtx.apiFormat !== "openai/chat_completions"))
-      ? "该引擎未适配所选渠道的原生协议"
-      : "";
+    : baselineFailed ? "连通性基线未通过，本次停止检测"
+    : "";
   if (enginesEnabled.dubias && unavailableEngine) {
     setStep("dubias", "skip", unavailableEngine);
     engines.dubias = { ran: false, note: unavailableEngine };
@@ -1995,9 +2026,12 @@ async function run() {
     }
   }
 
-  if (enginesEnabled.veridrop && unavailableEngine) {
-    setStep("veridrop", "skip", unavailableEngine);
-    engines.veridrop = { ran: false, note: unavailableEngine };
+  const unavailableVeridrop = runCtx.accessDenied ? "上游拒绝访问，本次停止检测"
+    : (unavailableEngine || (runCtx.apiFormat !== "openai/chat_completions" || !resolveExternalChatBase(channel) || runCtx.claim === "anthropic"
+      ? `Veridrop 完整套件尚不支持此原生协议（${runCtx.apiFormat || "未知"}）` : ""));
+  if (enginesEnabled.veridrop && unavailableVeridrop) {
+    setStep("veridrop", "skip", unavailableVeridrop);
+    engines.veridrop = { ran: false, note: unavailableVeridrop };
   } else if (enginesEnabled.veridrop) {
     try {
       engines.veridrop = await runVeridrop(runCtx);

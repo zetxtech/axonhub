@@ -24,9 +24,10 @@ import (
 )
 
 type pluginChannelProbe struct {
-	ChannelID string `json:"channelID"`
-	Key       string `json:"key"`
-	Body      string `json:"body"`
+	ChannelID  string `json:"channelID"`
+	Key        string `json:"key"`
+	Body       string `json:"body"`
+	Background bool   `json:"background,omitempty"`
 }
 
 func probeError(code, message string) error {

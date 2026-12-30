@@ -10,7 +10,7 @@
 
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { loadDetector } from "lmfpd-sdk";
+import { loadDetector, generateChallenges, parseNumbers } from "lmfpd-sdk";
 
 const PORT = Number(process.env.PORT || 4700);
 const DATA_DIR = process.env.DATA_DIR || "/data";
@@ -143,6 +143,30 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/healthz") {
       json(res, 200, { ok: true, builtAt: detector.builtAt, jobs: jobs.size, inflight, waiting: waiting.length });
+      return;
+    }
+
+    if (req.method === "GET" && path === "/challenges") {
+      json(res, 200, { challenges: generateChallenges(3) });
+      return;
+    }
+
+    if (req.method === "POST" && path === "/analyze") {
+      const body = await readJSON(req);
+      const outputs = body.outputs;
+      if (!Array.isArray(outputs) || outputs.length < 1 || outputs.length > 3 ||
+          outputs.some((o) => !o || typeof o.text !== "string" || o.text.length > 16384 ||
+            !Number.isSafeInteger(o.expected_count) || o.expected_count < 292 || o.expected_count > 332) ||
+          new Set(outputs.map((o) => o.expected_count)).size !== outputs.length) {
+        json(res, 400, { error: "One to three distinct, bounded challenge replies are required" });
+        return;
+      }
+      const samples = outputs.map(({ text, expected_count }) => {
+        const count = Math.min(parseNumbers(text).length, expected_count);
+        return { state: count >= expected_count ? "complete" : count ? "truncated" : "failed", count, expected_count, first_byte_ms: null };
+      });
+      const analysis = detector.analyze(outputs.map(({ text, expected_count }) => ({text, expected_count})));
+      json(res, 200, { built_at: detector.builtAt, analysis, samples, error: null });
       return;
     }
 

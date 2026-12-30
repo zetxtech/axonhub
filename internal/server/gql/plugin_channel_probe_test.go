@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/looplj/axonhub/internal/ent/channel"
 	"github.com/looplj/axonhub/internal/objects"
@@ -138,6 +139,35 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 		}
 		require.Empty(t, hits)
 	}
+	// Background sampling uses the same channel transport and does not expose
+	// results to a different caller or permit a second request on polling.
+	bg := body(responses)
+	bg["channelProbe"].(map[string]any)["background"] = true
+	code, _, raw = fx.postFetch(fx.readerToken, "acme.probe", bg, "")
+	require.Equal(t, http.StatusForbidden, code, raw)
+	code, payload, raw := fx.postFetch(fx.writerToken, "acme.probe", bg, "")
+	require.Equal(t, http.StatusOK, code, raw)
+	require.Equal(t, float64(202), payload["status"], raw)
+	var job map[string]string
+	require.NoError(t, json.Unmarshal([]byte(payload["body"].(string)), &job))
+	require.NotEmpty(t, job["jobID"])
+	poll := map[string]any{"channelProbeJob": job["jobID"]}
+	code, _, raw = fx.postFetch(fx.ownerToken, "acme.probe", poll, "")
+	require.Equal(t, http.StatusNotFound, code, raw)
+	require.Eventually(t, func() bool {
+		code, p, response := fx.postFetch(fx.writerToken, "acme.probe", poll, "")
+		if code != http.StatusOK || p["status"] != float64(200) {
+			return false
+		}
+		var result map[string]map[string]any
+		require.NoError(t, json.Unmarshal([]byte(p["body"].(string)), &result))
+		require.Equal(t, "openai/responses", result["result"]["apiFormat"], response)
+		require.Equal(t, float64(200), result["result"]["status"], response)
+		require.NotContains(t, response, "synthetic-key")
+		return true
+	}, 3*time.Second, 10*time.Millisecond)
+	require.True(t, strings.HasSuffix((<-hits).path, "/responses"))
+	require.Empty(t, hits)
 	// Endpoint overrides, model mappings, and body/header override middleware are
 	// read from the chosen channel by the same core helpers.
 	custom := fx.db.Channel.Create().SetName("custom-native-probe").SetType(channel.TypeOpenai).
@@ -150,7 +180,7 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 			BodyOverrideOperations:   []objects.OverrideOperation{{Op: objects.OverrideOpSet, Path: "temperature", Value: "0.25"}},
 			HeaderOverrideOperations: []objects.OverrideOperation{{Op: objects.OverrideOpSet, Path: "X-Probe-Override", Value: "present"}},
 		}).SaveX(fx.setupCtx).ID
-	code, payload, raw := fx.postFetch(fx.writerToken, "acme.probe", body(custom), "")
+	code, payload, raw = fx.postFetch(fx.writerToken, "acme.probe", body(custom), "")
 	require.Equal(t, http.StatusOK, code, raw)
 	require.Equal(t, float64(200), payload["status"], raw)
 	native := <-hits

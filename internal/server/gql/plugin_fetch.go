@@ -18,8 +18,9 @@ import (
 const pluginFetchJSONLimit = 6*(1<<20) + (64 << 10)
 
 type pluginFetchHandler struct {
-	manager  *plugin.Manager
-	channels *biz.ChannelService
+	manager   *plugin.Manager
+	channels  *biz.ChannelService
+	probeJobs channelProbeJobs
 }
 
 func newPluginFetchHandler(manager *plugin.Manager, channels *biz.ChannelService) http.Handler {
@@ -53,22 +54,32 @@ func (h *pluginFetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		URL          string              `json:"url"`
-		Method       string              `json:"method"`
-		Headers      map[string]string   `json:"headers"`
-		Body         string              `json:"body"`
-		ChannelProbe *pluginChannelProbe `json:"channelProbe,omitempty"`
+		URL             string              `json:"url"`
+		Method          string              `json:"method"`
+		Headers         map[string]string   `json:"headers"`
+		Body            string              `json:"body"`
+		ChannelProbe    *pluginChannelProbe `json:"channelProbe,omitempty"`
+		ChannelProbeJob string              `json:"channelProbeJob,omitempty"`
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
 		writeFetchCode(w, http.StatusBadRequest, "INVALID_ARGUMENT", "invalid fetch request")
 		return
 	}
-	if body.ChannelProbe != nil {
-		if body.URL != "" || body.Method != "" || len(body.Headers) != 0 || body.Body != "" {
+	if body.ChannelProbe != nil || body.ChannelProbeJob != "" {
+		if body.URL != "" || body.Method != "" || len(body.Headers) != 0 || body.Body != "" || (body.ChannelProbe != nil && body.ChannelProbeJob != "") {
 			writeFetchCode(w, http.StatusBadRequest, "INVALID_ARGUMENT", "channel probe cannot include an outbound URL or headers")
 			return
 		}
-		result, err := h.channelProbe(r.Context(), row, *body.ChannelProbe)
+		var result map[string]any
+		var err error
+		switch {
+		case body.ChannelProbeJob != "":
+			result, err = h.pollChannelProbe(r.Context(), row, body.ChannelProbeJob)
+		case body.ChannelProbe.Background:
+			result, err = h.startChannelProbe(r.Context(), row, *body.ChannelProbe)
+		default:
+			result, err = h.channelProbe(r.Context(), row, *body.ChannelProbe)
+		}
 		if err != nil {
 			writeFetchFailure(w, r, err)
 			return
@@ -142,6 +153,8 @@ func writeFetchFailure(w http.ResponseWriter, _ *http.Request, err error) {
 		writeFetchCode(w, http.StatusGatewayTimeout, "TIMEOUT", kind.Message)
 	case "UNAVAILABLE":
 		writeFetchCode(w, http.StatusBadGateway, "NETWORK_ERROR", kind.Message)
+	case "NOT_FOUND":
+		writeFetchCode(w, http.StatusNotFound, "NOT_FOUND", kind.Message)
 	case "INVALID_STATE":
 		writeFetchCode(w, http.StatusConflict, "INVALID_STATE", kind.Message)
 	case "LIMIT_EXCEEDED":

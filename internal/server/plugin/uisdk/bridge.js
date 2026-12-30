@@ -756,12 +756,19 @@
     return call("fetch", params);
   }
 
-  function fetchChannel(channelID, key, body) {
+  function fetchChannel(channelID, key, body, background) {
     if (typeof channelID !== "string" || channelID === "" ||
         typeof key !== "string" || key === "" || typeof body !== "string" || body === "") {
       return Promise.reject(bridgeError("INVALID_ARGUMENT"));
     }
-    return call("fetch", { channelProbe: { channelID: channelID, key: key, body: body } });
+    var probe = { channelID: channelID, key: key, body: body };
+    if (background === true) probe.background = true;
+    return call("fetch", { channelProbe: probe });
+  }
+
+  function pollChannelProbe(jobID) {
+    if (typeof jobID !== "string" || !jobID) return Promise.reject(bridgeError("INVALID_ARGUMENT"));
+    return call("fetch", { channelProbeJob: jobID });
   }
 
   window.addEventListener("message", onMessage);
@@ -778,7 +785,8 @@
     navigate: navigate,
     toast: toast,
     fetch: fetch,
-    fetchChannel: fetchChannel
+    fetchChannel: fetchChannel,
+    pollChannelProbe: pollChannelProbe
   };
   window.__axonhubDispose = dispose;
 })();

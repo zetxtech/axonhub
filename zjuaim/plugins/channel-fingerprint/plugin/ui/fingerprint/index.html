@@ -50,7 +50,7 @@
               <ul class="combo-list" id="key-options" role="listbox" hidden></ul>
             </div>
             <input id="key-manual" type="password" class="hidden" placeholder="手动输入密钥" autocomplete="off">
-            <span class="hint">默认使用该渠道的第一把密钥，可切换；仅本次探测临时使用，服务器引擎（Dubias / Veridrop）会用它向上游发送探针，不会写入任何记录。</span>
+            <span class="hint">默认使用该渠道的第一把密钥，可切换。本地快检与 Dubias 经 AxonHub 原生渠道采样，Veridrop 仅在支持的协议下直接调用上游；密钥不会写入报告。</span>
           </label>
         </div>
 
