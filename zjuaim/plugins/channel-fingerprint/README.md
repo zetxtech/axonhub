@@ -18,10 +18,10 @@ AxonHub 插件：一键探测某个渠道 + 某个模型的真伪。页面在控
 
 本地探针由 AxonHub 的渠道请求接口执行。插件只提交所选渠道、密钥、模型和探针内容，服务端复用
 实际渠道的端点、模型映射、原生协议转换、请求覆盖和 HTTP 配置，保留原始响应及独立的统一解析结果。
-支持 API Key 类型的 OpenAI Chat Completions、Responses、Anthropic Messages、Gemini 等文本 HTTP 渠道。
+按 AxonHub 核心的聊天请求能力与所选模型的端点配置决定支持范围，而不是按渠道名称维护独立白名单。支持 API Key 类型的文本 HTTP 渠道。
 沿用插件已有渠道授权和 HTTPS 网络授权，不跨渠道回退，收到 401/403 即停止。需要特殊签名、隐藏 OAuth
 凭据或专用连接器的渠道，以及非文本服务，不运行该文本探针。
-Dubias 的题目与评分由自托管引擎提供，采样通过 AxonHub 同一原生渠道执行，支持 Chat Completions、Responses、Messages、Gemini Contents 等，保留原模型映射、请求覆盖和网络配置；引擎不接收渠道密钥或 URL。Veridrop 的完整 OpenAI/Gemini 兼容协议套件仍要求 Chat Completions 原生端点，Responses-only 等渠道明确标注不适用，不探测其他协议。
+Dubias 的题目与评分由自托管引擎提供，采样通过 AxonHub 同一原生渠道执行，适用于宿主支持的文本 HTTP 生成协议，保留原模型映射、请求覆盖和网络配置；采样只需要完整文本，宿主自动按渠道政策处理原生流式和非流式响应。引擎不接收渠道密钥或 URL。Veridrop 的完整 OpenAI/Gemini 兼容协议套件仍要求 Chat Completions 原生端点，Responses-only 等渠道明确标注不适用，不探测其他协议。
 
 本地测试（不访问任何上游）：`node zjuaim/plugins/channel-fingerprint/tests/channel-probe.test.cjs` 与 `node zjuaim/plugins/channel-fingerprint/tests/dubias-native-probe.test.cjs`。
 
@@ -74,7 +74,7 @@ Dubias 的题目与评分由自托管引擎提供，采样通过 AxonHub 同一�
 ## 已知限制
 
 - 本地探针 15 秒/请求：慢上游（推理模型、繁忙中转）会导致分词器探针跳过或超时。
-- 服务器引擎按渠道 Base URL 直连上游（不走渠道专属代理）；http 内网地址的渠道两个引擎都无法探测。
+- Veridrop 完整原生协议套件的直连模式使用渠道 Base URL。Dubias 与本地快检使用 AxonHub 选定渠道的原生 HTTP 客户端和现有网络授权。
 - 中转可能改写请求、伪报 usage；Dubias 不依赖 usage 但对"不像语言模型"的回答有序列形状门控。
 - Dubias 排名是参考库内闭集排序（83 个模型），库外模型会得到"最接近"候选；Veridrop 的
   OpenAI/Gemini 侧只有协议级验证，Claude 侧的 thinking signature 才是加密级证据。

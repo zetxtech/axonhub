@@ -63,6 +63,15 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 			_, _ = io.WriteString(w, `{"id":"msg_test","type":"message","role":"assistant","model":"model-test","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":1}}`)
 		case strings.HasSuffix(r.URL.Path, ":generateContent"):
 			_, _ = io.WriteString(w, `{"candidates":[{"content":{"role":"model","parts":[{"text":"OK"}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":1,"totalTokenCount":4},"modelVersion":"model-test","responseId":"gemini_test"}`)
+		case strings.HasSuffix(r.URL.Path, "/interactions"):
+			_, _ = io.WriteString(w, `{"id":"interaction_test","model":"model-test","status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"OK"}]}]}`)
+		case strings.HasSuffix(r.URL.Path, "/api/chat"):
+			if strings.Contains(string(b), `"stream":true`) {
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				_, _ = io.WriteString(w, "{\"model\":\"model-test\",\"message\":{\"role\":\"assistant\",\"content\":\"O\"},\"done\":false}\n{\"model\":\"model-test\",\"message\":{\"role\":\"assistant\",\"content\":\"K\"},\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":3,\"eval_count\":1}\n")
+			} else {
+				_, _ = io.WriteString(w, `{"model":"model-test","message":{"role":"assistant","content":"OK"},"done":true,"done_reason":"stop","prompt_eval_count":3,"eval_count":1}`)
+			}
 		default:
 			_, _ = io.WriteString(w, `{"id":"chatcmpl_test","object":"chat.completion","created":1,"model":"model-test","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`)
 		}
@@ -95,6 +104,21 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 	volcano := create(channel.TypeVolcengine)
 	zhipu := create(channel.TypeZhipu)
 	jina := create(channel.TypeJina)
+	ollama := create(channel.TypeOllama)
+	interactions := fx.db.Channel.Create().SetName("probe-interactions").SetType(channel.TypeGemini).
+		SetBaseURL(upstream.URL + "/v1").SetCredentials(objects.ChannelCredentials{APIKey: "synthetic-key", GCP: &objects.GCPCredential{}}).
+		SetSupportedModels([]string{"model-test"}).SetDefaultTestModel("model-test").
+		SetEndpoints([]objects.ChannelEndpoint{{APIFormat: "gemini/interactions"}}).
+		SetSettings(&objects.ChannelSettings{ModelProtocols: []objects.ModelProtocol{{Model: "model-test", APIFormats: []string{"gemini/interactions"}, Enabled: new(true)}}}).
+		SaveX(fx.setupCtx).ID
+	ollamaStream := fx.db.Channel.Create().SetName("probe-ollama-stream").SetType(channel.TypeOllama).
+		SetBaseURL(upstream.URL + "/v1").SetCredentials(objects.ChannelCredentials{APIKey: "synthetic-key"}).
+		SetSupportedModels([]string{"model-test"}).SetDefaultTestModel("model-test").
+		SetPolicies(objects.ChannelPolicies{Stream: objects.CapabilityPolicyRequire}).SaveX(fx.setupCtx).ID
+	noStream := fx.db.Channel.Create().SetName("probe-no-stream").SetType(channel.TypeOpenai).
+		SetBaseURL(upstream.URL + "/v1").SetCredentials(objects.ChannelCredentials{APIKey: "synthetic-key"}).
+		SetSupportedModels([]string{"model-test"}).SetDefaultTestModel("model-test").
+		SetPolicies(objects.ChannelPolicies{Stream: objects.CapabilityPolicyForbid}).SaveX(fx.setupCtx).ID
 	// A reader cannot turn a granted channel plugin into an evaluator.
 	code, _, raw := fx.postFetch(fx.readerToken, "acme.probe", body(chat), "")
 	require.Equal(t, http.StatusForbidden, code, raw)
@@ -113,6 +137,15 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 		{responses, "/responses", "openai/responses"},
 		{anthropic, "/messages", "anthropic/messages"},
 		{gemini, ":generateContent", "gemini/contents"},
+		{claudeCode, "/messages", "anthropic/messages"},
+		{openRouter, "/chat/completions", "openai/chat_completions"},
+		{siliconFlow, "/chat/completions", "openai/chat_completions"},
+		{volcano, "/chat/completions", "openai/chat_completions"},
+		{zhipu, "/chat/completions", "openai/chat_completions"},
+		{ollama, "/api/chat", "ollama/chat"},
+		{ollamaStream, "/api/chat", "ollama/chat"},
+		{interactions, "/interactions", "gemini/interactions"},
+		{noStream, "/chat/completions", "openai/chat_completions"},
 	} {
 		code, payload, raw := fx.postFetch(fx.writerToken, "acme.probe", body(tt.id), "")
 		require.Equal(t, http.StatusOK, code, raw)
@@ -121,9 +154,9 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 		native := <-hits
 		require.True(t, strings.HasSuffix(native.path, tt.path), native.path)
 		switch tt.id {
-		case anthropic:
+		case anthropic, claudeCode:
 			require.Contains(t, native.auth+native.xkey, "synthetic-key")
-		case gemini:
+		case gemini, interactions:
 			require.Contains(t, native.googleKey+native.query+native.auth, "synthetic-key")
 		default:
 			require.Equal(t, "Bearer synthetic-key", native.auth)
@@ -132,6 +165,7 @@ func TestPluginNativeChannelProbe(t *testing.T) {
 		var parsed map[string]any
 		require.NoError(t, json.Unmarshal([]byte(payload["normalizedBody"].(string)), &parsed))
 		require.Contains(t, parsed, "choices")
+		require.Contains(t, payload["normalizedBody"], `"OK"`, raw)
 		if tt.id == responses {
 			require.Contains(t, native.body, `"input"`)
 			require.Contains(t, native.body, `"max_output_tokens":16`)

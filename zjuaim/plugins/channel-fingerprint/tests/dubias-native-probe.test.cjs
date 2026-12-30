@@ -15,7 +15,7 @@ const ctx = vm.createContext({
     async pollChannelProbe(id){
       polls++;
       if(denied) return {status:200,headers:{},body:JSON.stringify({result:{status:403,apiFormat:format,body:'{"error":"denied"}'}})};
-      const normalizedBody='data: '+JSON.stringify({choices:[{delta:{content:"22, 101, 3"}}]})+'\n\ndata: [DONE]\n\n';
+      const normalizedBody=JSON.stringify({choices:[{message:{content:"22, 101, 3"}}]});
       return {status:200,headers:{},body:JSON.stringify({result:{status:200,apiFormat:format,normalizedBody,body:"native"}})};
     },
     async fetch(url,init){
@@ -34,11 +34,11 @@ const run=async ()=>{
  return await vm.runInContext("runDubias(runCtx)",ctx);
 };
 (async()=>{
- for(format of ["openai/chat_completions","openai/responses","anthropic/messages","gemini/contents"]){
+ for(format of ["openai/chat_completions","openai/responses","anthropic/messages","gemini/contents","gemini/interactions","ollama/chat","future/native-chat"]){
   denied=false;polls=0;rpc.length=0;scoring.length=0;
   const result=await run();
   assert.equal(result.ran,true);assert.equal(rpc.length,3);assert.equal(polls,3);
-  assert(rpc.every(r=>r.id==="gid://axonhub/Channel/28"&&r.body.model==="alias-model"&&r.background));
+  assert(rpc.every(r=>r.id==="gid://axonhub/Channel/28"&&r.body.model==="alias-model"&&r.background&&r.body.stream===false));
   assert.equal(scoring.length,2);assert(scoring[0].url.endsWith("/challenges"));assert(scoring[1].url.endsWith("/analyze"));
   const submitted=JSON.parse(scoring[1].init.body);assert.equal(submitted.outputs.length,3);
   assert(!JSON.stringify(scoring).includes("synthetic-user-key"));assert(!JSON.stringify(scoring).includes("real-model"));
@@ -46,5 +46,5 @@ const run=async ()=>{
  format="openai/responses";denied=true;polls=0;rpc.length=0;scoring.length=0;
  let result=await run();assert.equal(result.ran,false);assert.equal(rpc.length,1);assert.equal(polls,1);assert.equal(scoring.length,1);
  assert.equal(ctx.runCtx.accessDenied,true);
- console.log("Dubias uses the selected native channel for four protocols, exact model aliases and background polling; only sample text goes to scoring; 403 stops.");
+ console.log("Dubias uses the selected native channel for dynamically reported text protocols, exact model aliases and background polling; only sample text goes to scoring; 403 stops.");
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -31,17 +31,6 @@ type PreparedChannelProbe struct {
 	RequestedStream bool
 }
 
-func isChannelProbeTextFormat(format llm.APIFormat) bool {
-	switch format {
-	case llm.APIFormatOpenAIChatCompletion, llm.APIFormatOpenAIResponse,
-		llm.APIFormatAnthropicMessage, llm.APIFormatGeminiContents,
-		llm.APIFormatGeminiInteractions, llm.APIFormatOllamaChat,
-		llm.APIFormatAiSDKText, llm.APIFormatAiSDKDataStream:
-		return true
-	}
-	return false
-}
-
 // PrepareChannelProbe is intentionally limited to a text-generation endpoint
 // on the selected channel. It reuses the model mapping, per-model endpoint
 // settings, transform options and channel override middlewares; it does not
@@ -75,33 +64,27 @@ func PrepareChannelProbe(ctx context.Context, ch *biz.Channel, payload []byte) (
 	if !ok || entry.ActualModel == "" {
 		return nil, fmt.Errorf("model %s not supported in channel %s", originalModel, ch.Name)
 	}
+	if req.RequestType != llm.RequestTypeChat || !allowsChannelModelForRequest(ch, entry, req.RequestType) {
+		return nil, fmt.Errorf("channel model has no supported text HTTP endpoint")
+	}
 	req.Model = entry.ActualModel
-	forced := ch.ForcedAPIFormats(originalModel)
-	if len(forced) == 0 && req.Model != originalModel {
-		forced = ch.ForcedAPIFormats(req.Model)
-	}
 	endpoints := ch.ResolveEndpoints()
-	candidates := make([]string, 0, len(endpoints))
-	if len(forced) != 0 {
-		for _, format := range forced {
-			for _, endpoint := range endpoints {
-				if endpoint.APIFormat == format {
-					candidates = append(candidates, format)
-					break
-				}
-			}
-		}
-	} else {
-		for _, endpoint := range endpoints {
-			candidates = append(candidates, endpoint.APIFormat)
-		}
+	if forced := forcedAPIFormatsForCandidate(ch, []biz.ChannelModelEntry{entry}, originalModel); len(forced) > 0 {
+		endpoints = FilterEndpointsByAPIFormats(endpoints, forced)
 	}
+	// The normal gateway owns its request-type capability table; the probe
+	// only adds the existing single-request HTTP transport boundary.
+	capable := llm.CapableAPIFormats(req.RequestType)
 	var format llm.APIFormat
-	for _, candidate := range candidates {
-		if isChannelProbeTextFormat(llm.APIFormat(candidate)) {
-			format = llm.APIFormat(candidate)
-			break
+	for _, endpoint := range endpoints {
+		if _, ok := capable[endpoint.APIFormat]; !ok {
+			continue
 		}
+		if endpoint.APIFormat == llm.APIFormatOpenAIResponseWebSocket.String() || endpoint.Transport == objects.ChannelEndpointTransportWebSocket {
+			continue
+		}
+		format = llm.APIFormat(endpoint.APIFormat)
+		break
 	}
 	if format == "" {
 		return nil, fmt.Errorf("channel has no supported text HTTP endpoint")

@@ -1385,7 +1385,7 @@ async function runDubias(run) {
     const challenge = challenges[i];
     setStep("dubias", "run", `渠道采样 ${i + 1}/3 · ${run.apiFormat}`);
     const sample = await chatRequest(run, model, {
-      messages: [{role: "user", content: challenge.prompt}], max_tokens: 8192, stream: true,
+      messages: [{role: "user", content: challenge.prompt}], max_tokens: 8192, stream: false,
     }, true);
     if (run.accessDenied || sample.status === 401 || sample.status === 403) {
       const note = "上游拒绝访问，本次停止检测";

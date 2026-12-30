@@ -102,35 +102,13 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 	if fetched.Status < http.StatusOK || fetched.Status >= http.StatusMultipleChoices {
 		return response, nil
 	}
-	if strings.Contains(strings.ToLower(fetched.Headers["content-type"]), "text/event-stream") {
-		decoder := httpclient.NewDefaultSSEDecoder(delegated, io.NopCloser(strings.NewReader(fetched.Body)))
+	decoderFactory := prepared.Wire.StreamDecoder
+	if decoderFactory == nil && strings.Contains(strings.ToLower(fetched.Headers["content-type"]), "text/event-stream") {
+		decoderFactory = httpclient.NewDefaultSSEDecoder
+	}
+	if decoderFactory != nil {
+		decoder := decoderFactory(delegated, io.NopCloser(strings.NewReader(fetched.Body)))
 		defer decoder.Close()
-		if !prepared.RequestedStream {
-			// The channel may require provider-side streaming; aggregate using
-			// its native adapter before decoding the canonical non-stream result.
-			var chunks []*httpclient.StreamEvent
-			for decoder.Next() {
-				if item := decoder.Current(); item != nil {
-					chunks = append(chunks, item)
-				}
-			}
-			if decoder.Err() != nil {
-				return response, nil
-			}
-			aggregated, _, err := prepared.Outbound.AggregateStreamChunks(delegated, prepared.Wire, chunks)
-			if err != nil {
-				return response, nil
-			}
-			normalized, err := prepared.Outbound.TransformResponse(delegated, &httpclient.Response{
-				StatusCode: fetched.Status, Headers: http.Header{"Content-Type": {"application/json"}}, Body: aggregated, Request: prepared.Wire,
-			})
-			if err == nil {
-				if converted, err := prepared.Inbound.TransformResponse(delegated, normalized); err == nil && converted != nil && len(converted.Body) <= 2<<20 {
-					response["normalizedBody"] = redact(string(converted.Body))
-				}
-			}
-			return response, nil
-		}
 		normalized, err := prepared.Outbound.TransformStream(delegated, prepared.Wire, decoder)
 		if err != nil {
 			return response, nil
@@ -142,6 +120,7 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 		}
 		defer stream.Close()
 		var text strings.Builder
+		var chunks []*httpclient.StreamEvent
 		for stream.Next() {
 			item := stream.Current()
 			if item == nil {
@@ -149,6 +128,9 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 			}
 			if text.Len()+len(item.Type)+len(item.Data)+20 > 2<<20 {
 				return response, nil
+			}
+			if !prepared.RequestedStream {
+				chunks = append(chunks, item)
 			}
 			if item.Type != "" {
 				text.WriteString("event: ")
@@ -163,7 +145,11 @@ func (h *pluginFetchHandler) channelProbe(ctx context.Context, row *plugin.Loade
 			text.WriteString("\n")
 		}
 		if stream.Err() == nil {
-			response["normalizedBody"] = redact(text.String())
+			if prepared.RequestedStream {
+				response["normalizedBody"] = redact(text.String())
+			} else if body, _, err := prepared.Inbound.AggregateStreamChunks(delegated, chunks); err == nil && len(body) > 0 && len(body) <= 2<<20 {
+				response["normalizedBody"] = redact(string(body))
+			}
 		}
 		return response, nil
 	}
